@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/business/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, CheckCircle, Truck, Package, PlusCircle, Trash2 } from "lucide-react";
+import { Plus, CheckCircle, Truck, Package, PlusCircle, Trash2, Banknote, X } from "lucide-react";
 
 export default function PurchasesPage() {
   const { currentTenant } = useTenant();
@@ -26,6 +26,13 @@ export default function PurchasesPage() {
   const [items, setItems] = useState<{ productId: string; quantity: number; unitCost: number }[]>([]);
   const [amountPaid, setAmountPaid] = useState<number>(0);
   const [notes, setNotes] = useState("");
+
+  // Record Payment modal state
+  const [paymentTarget, setPaymentTarget] = useState<Purchase | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentNote, setPaymentNote] = useState("");
+  const [isRecordingPayment, setIsRecordingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
 
   const loadData = async () => {
     setIsLoading(true);
@@ -54,6 +61,37 @@ export default function PurchasesPage() {
   const handleReceiveStock = async (purchaseId: string) => {
     await purchasesApi.receiveStock(purchaseId, "John Kamau");
     loadData();
+  };
+
+  const openPaymentModal = (po: Purchase) => {
+    setPaymentTarget(po);
+    setPaymentAmount(0);
+    setPaymentNote("");
+    setPaymentError("");
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentTarget) return;
+    if (paymentAmount <= 0) {
+      setPaymentError("Enter an amount greater than 0.");
+      return;
+    }
+    if (paymentAmount > paymentTarget.balance) {
+      setPaymentError(`Amount exceeds outstanding balance of ${formatKES(paymentTarget.balance)}.`);
+      return;
+    }
+    setIsRecordingPayment(true);
+    setPaymentError("");
+    try {
+      await purchasesApi.recordPayment(paymentTarget.id, paymentAmount, paymentNote || undefined);
+      setPaymentTarget(null);
+      loadData();
+    } catch (err: any) {
+      setPaymentError(err?.message || "Failed to record payment. Please try again.");
+    } finally {
+      setIsRecordingPayment(false);
+    }
   };
 
   const handleCreatePO = async (e: React.FormEvent) => {
@@ -165,6 +203,17 @@ export default function PurchasesPage() {
             >
               <CheckCircle className="h-3.5 w-3.5" />
               <span>Receive Stock</span>
+            </Button>
+          )}
+          {po.balance > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => openPaymentModal(po)}
+              className="h-7 text-xs gap-1 border-blue-200 text-blue-700 hover:bg-blue-50 font-bold"
+            >
+              <Banknote className="h-3.5 w-3.5" />
+              <span>Pay</span>
             </Button>
           )}
         </div>
@@ -332,6 +381,111 @@ export default function PurchasesPage() {
           </form>
         </DialogContent>
       </Dialog>
+      {/* Record Payment Modal */}
+      {paymentTarget && (
+        <Dialog open={!!paymentTarget} onOpenChange={(open) => { if (!open) setPaymentTarget(null); }}>
+          <DialogContent className="sm:max-w-[400px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Banknote className="h-5 w-5 text-blue-600" />
+                Record Supplier Payment
+              </DialogTitle>
+            </DialogHeader>
+
+            <form onSubmit={handleRecordPayment} className="space-y-4 py-2">
+              {/* PO Summary */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Purchase Order</span>
+                  <span className="font-mono font-bold text-slate-900">{paymentTarget.purchaseNumber}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Supplier</span>
+                  <span className="font-semibold text-slate-800">{paymentTarget.supplierName}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2">
+                  <span className="text-slate-500">Total Cost</span>
+                  <span className="font-mono font-bold">{formatKES(paymentTarget.totalAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Already Paid</span>
+                  <span className="font-mono font-bold text-emerald-600">{formatKES(paymentTarget.amountPaid)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-semibold text-slate-700">Outstanding Balance</span>
+                  <span className="font-mono font-bold text-rose-600">{formatKES(paymentTarget.balance)}</span>
+                </div>
+              </div>
+
+              {/* Error */}
+              {paymentError && (
+                <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {paymentError}
+                </p>
+              )}
+
+              {/* Amount */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">Payment Amount (KES)</label>
+                <Input
+                  type="number"
+                  min="1"
+                  step="1"
+                  max={paymentTarget.balance}
+                  placeholder={`Max: ${formatKES(paymentTarget.balance)}`}
+                  value={paymentAmount || ""}
+                  onChange={(e) => { setPaymentAmount(Number(e.target.value)); setPaymentError(""); }}
+                  className="font-mono"
+                  required
+                  autoFocus
+                />
+                {/* Quick-fill buttons */}
+                <div className="flex gap-2 flex-wrap pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentAmount(paymentTarget.balance)}
+                    className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors"
+                  >
+                    Pay Full Balance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentAmount(Math.round(paymentTarget.balance / 2))}
+                    className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-colors"
+                  >
+                    Pay Half
+                  </button>
+                </div>
+              </div>
+
+              {/* Note */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">Payment Note (Optional)</label>
+                <Input
+                  placeholder="e.g. M-Pesa ref: QH12345, cash payment..."
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                />
+              </div>
+
+              <DialogFooter className="pt-2">
+                <Button type="button" variant="outline" onClick={() => setPaymentTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  isLoading={isRecordingPayment}
+                  disabled={!paymentAmount || paymentAmount <= 0}
+                  className="bg-blue-600 hover:bg-blue-700 font-bold"
+                >
+                  <Banknote className="h-4 w-4 mr-1.5" />
+                  Record Payment
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

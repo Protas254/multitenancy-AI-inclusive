@@ -114,17 +114,41 @@ export default function App() {
         {/* Core SaaS App Routes */}
         <Route element={<AppLayout />}>
           {/* Operations Available to all roles with their specific views */}
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/pos" element={<PosPage />} />
+          <Route path="/dashboard" element={
+            <ProtectedModuleRoute module="dashboard">
+              <DashboardPage />
+            </ProtectedModuleRoute>
+          } />
+          <Route path="/pos" element={
+            <ProtectedModuleRoute module="pos">
+              <PosPage />
+            </ProtectedModuleRoute>
+          } />
           <Route path="/inventory" element={
             <ProtectedModuleRoute module="inventory" action="create">
               <InventoryPage />
             </ProtectedModuleRoute>
           } />
-          <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/:id" element={<ProductDetailPage />} />
-          <Route path="/sales" element={<SalesPage />} />
-          <Route path="/sales/:id" element={<SaleDetailPage />} />
+          <Route path="/products" element={
+            <ProtectedModuleRoute module="products">
+              <ProductsPage />
+            </ProtectedModuleRoute>
+          } />
+          <Route path="/products/:id" element={
+            <ProtectedModuleRoute module="products">
+              <ProductDetailPage />
+            </ProtectedModuleRoute>
+          } />
+          <Route path="/sales" element={
+            <ProtectedModuleRoute module="sales">
+              <SalesPage />
+            </ProtectedModuleRoute>
+          } />
+          <Route path="/sales/:id" element={
+            <ProtectedModuleRoute module="sales">
+              <SaleDetailPage />
+            </ProtectedModuleRoute>
+          } />
 
           {/* Customer CRM and Invoices */}
           <Route path="/customers" element={<CustomersPage />} />

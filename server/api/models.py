@@ -63,6 +63,7 @@ class Tenant(models.Model):
     tax_number = models.CharField(max_length=100, blank=True, default="")
     raw_settings = models.JSONField(default=dict, blank=True)
     trial_ends_at = models.DateTimeField(null=True, blank=True)
+    subscription_ends_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):
@@ -89,6 +90,18 @@ class Tenant(models.Model):
         if (self.status == "trial" or self.plan == "trial") and self.trial_ends_at:
             return self.trial_ends_at < timezone.now()
         return False
+
+    @property
+    def is_subscription_expired(self):
+        from django.utils import timezone
+        if self.plan in ("growth", "enterprise") and self.subscription_ends_at:
+            return self.subscription_ends_at < timezone.now()
+        return False
+
+    @property
+    def is_access_blocked(self):
+        """True if any reason causes access to be blocked."""
+        return self.is_trial_expired or self.is_subscription_expired or not self.is_active
 
     @property
     def days_remaining_in_trial(self):

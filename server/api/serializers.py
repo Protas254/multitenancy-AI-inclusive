@@ -26,6 +26,8 @@ class TenantSerializer(serializers.ModelSerializer):
     trialEndsAt = serializers.DateTimeField(source="trial_ends_at", read_only=True, allow_null=True)
     daysRemainingInTrial = serializers.SerializerMethodField()
     isTrialExpired = serializers.SerializerMethodField()
+    subscriptionEndsAt = serializers.DateTimeField(source="subscription_ends_at", read_only=True, allow_null=True)
+    isAccessBlocked = serializers.SerializerMethodField()
 
     class Meta:
         model = Tenant
@@ -34,7 +36,7 @@ class TenantSerializer(serializers.ModelSerializer):
             "address", "location", "vatRate", "plan", "planStatus", "currency",
             "status", "settings", "branches", "staffCount", "productsCount",
             "monthlyRevenue", "totalSalesVolume", "ownerName", "ownerEmail",
-            "trialEndsAt", "daysRemainingInTrial", "isTrialExpired", "createdAt"
+            "trialEndsAt", "daysRemainingInTrial", "isTrialExpired", "subscriptionEndsAt", "isAccessBlocked", "createdAt"
         ]
         read_only_fields = ["id", "createdAt"]
 
@@ -44,6 +46,9 @@ class TenantSerializer(serializers.ModelSerializer):
     def get_isTrialExpired(self, obj):
         return obj.is_trial_expired
 
+    def get_isAccessBlocked(self, obj):
+        return obj.is_access_blocked
+
     def get_location(self, obj):
         raw = getattr(obj, "raw_settings", None)
         if raw and isinstance(raw, dict) and raw.get("location"):
@@ -52,6 +57,8 @@ class TenantSerializer(serializers.ModelSerializer):
 
     def get_planStatus(self, obj):
         if getattr(obj, "is_trial_expired", False):
+            return "expired"
+        if getattr(obj, "is_subscription_expired", False):
             return "expired"
         if obj.plan == "trial" or obj.status == "trial":
             return "trial"

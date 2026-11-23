@@ -73,7 +73,22 @@ class TenantScopedViewSet(viewsets.ModelViewSet):
             return self.queryset.none()
         return self.queryset
 
+    def check_subscription_active(self):
+        """Block write operations when the tenant's subscription has expired."""
+        tenant_id = self.get_tenant_id()
+        if not tenant_id:
+            return
+        try:
+            tenant = Tenant.objects.get(id=tenant_id)
+        except Tenant.DoesNotExist:
+            return
+        if tenant.is_access_blocked:
+            raise exceptions.PermissionDenied(
+                "Your subscription has expired. Please contact support to reactivate your account."
+            )
+
     def perform_create(self, serializer):
+        self.check_subscription_active()
         tenant_id = self.get_tenant_id()
         if not tenant_id:
             raise exceptions.ValidationError({"detail": "Active tenant ID is required to create resources."})
@@ -641,6 +656,7 @@ class SaleViewSet(TenantScopedViewSet):
     serializer_class = SaleSerializer
 
     def create(self, request, *args, **kwargs):
+        self.check_subscription_active()
         data = request.data
         tenant_id = self.get_tenant_id()
         tenant = get_object_or_404(Tenant, id=tenant_id)
@@ -899,6 +915,7 @@ class CreditPaymentViewSet(TenantScopedViewSet):
     serializer_class = CreditPaymentSerializer
 
     def create(self, request, *args, **kwargs):
+        self.check_subscription_active()
         data = request.data
         tenant_id = self.get_tenant_id()
         tenant = get_object_or_404(Tenant, id=tenant_id)
@@ -1002,6 +1019,7 @@ class InvoiceViewSet(TenantScopedViewSet):
     serializer_class = InvoiceSerializer
 
     def create(self, request, *args, **kwargs):
+        self.check_subscription_active()
         data = request.data
         tenant_id = self.get_tenant_id()
         tenant = get_object_or_404(Tenant, id=tenant_id)
@@ -1080,6 +1098,7 @@ class PurchaseViewSet(TenantScopedViewSet):
     serializer_class = PurchaseSerializer
 
     def create(self, request, *args, **kwargs):
+        self.check_subscription_active()
         data = request.data
         tenant_id = self.get_tenant_id()
         tenant = get_object_or_404(Tenant, id=tenant_id)
@@ -1138,6 +1157,25 @@ class PurchaseViewSet(TenantScopedViewSet):
 
         serializer = self.get_serializer(purchase)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["POST"], url_path="record_payment")
+    def record_payment(self, request, pk=None):
+        purchase = self.get_object()
+        amount = float(request.data.get("amount", 0))
+        note = request.data.get("note", "")
+        if amount <= 0:
+            return Response({"error": "Payment amount must be greater than zero."}, status=400)
+        purchase.amount_paid = float(purchase.amount_paid) + amount
+        purchase.balance = max(0.0, float(purchase.total_amount) - float(purchase.amount_paid))
+        if purchase.balance == 0:
+            purchase.payment_status = "paid"
+        elif float(purchase.amount_paid) > 0:
+            purchase.payment_status = "partially_paid"
+        if note:
+            purchase.notes = (purchase.notes + f"\n[Payment] {note}").strip()
+        purchase.save()
+        serializer = self.get_serializer(purchase)
+        return Response(serializer.data)
 
     @action(detail=True, methods=["POST"], url_path="receive")
     def receive_stock(self, request, pk=None):
@@ -1242,9 +1280,11 @@ def login_view(request):
         # Super admins and staff can always log in
         if not (user.is_superuser or user.is_staff):
             memberships = user.memberships.select_related("tenant").all()
-            # If user has no active approved tenants, block login
+            # If user has no active approved tenants, block login.
+            # Note: expired-trial tenants are still allowed to log in — they see
+            # the UI lockout screen and can contact support to reactivate.
             has_active_tenant = any(
-                m.tenant.is_active and m.tenant.status in ("active", "trial")
+                m.tenant.is_active or m.tenant.status == "trial"
                 for m in memberships
             )
             if not has_active_tenant:

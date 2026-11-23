@@ -85,6 +85,8 @@ export interface Tenant {
   trialEndsAt?: string;
   daysRemainingInTrial?: number;
   isTrialExpired?: boolean;
+  subscriptionEndsAt?: string;
+  isAccessBlocked?: boolean;
   nextBillingDate?: string;
   createdAt: string;
 }

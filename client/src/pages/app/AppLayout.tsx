@@ -4,10 +4,11 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTenant } from "@/contexts/TenantContext";
-import { Loader2, Clock, Sparkles, AlertTriangle, BellRing } from "lucide-react";
+import { Loader2, Clock, Sparkles, BellRing } from "lucide-react";
 import Link from "@/components/ui/link";
 import { SEO } from "@/components/common/SEO";
 import { PushNotificationPrompt } from "@/components/common/PushNotificationPrompt";
+import { SubscriptionExpiredScreen } from "@/components/auth/SubscriptionExpiredScreen";
 
 export default function AppLayout({ children }: { children?: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -33,6 +34,21 @@ export default function AppLayout({ children }: { children?: React.ReactNode }) 
   const daysLeft = currentTenant.daysRemainingInTrial ?? 14;
   // User requested: "make this apprear when 2 days are remaining and animate it well as an alarm"
   const showTrialAlarm = isTrial && !isExpired && daysLeft <= 2;
+
+  // When expired: show full-screen lockout (sidebar + topbar still visible so they know they're logged in)
+  if (isExpired) {
+    return (
+      <div className="flex h-screen w-full bg-slate-50 overflow-hidden text-slate-900">
+        <SEO noindex={true} nofollow={true} />
+        <Sidebar />
+        <div className="flex flex-1 flex-col overflow-hidden min-w-0">
+          <Topbar />
+          <SubscriptionExpiredScreen />
+        </div>
+        <PushNotificationPrompt />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen w-full bg-slate-50 overflow-hidden text-slate-900">
@@ -71,24 +87,6 @@ export default function AppLayout({ children }: { children?: React.ReactNode }) 
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />
               <span>Upgrade to Growth or Enterprise</span>
-            </Link>
-          </div>
-        )}
-
-        {/* Expired Trial Warning Banner */}
-        {isExpired && (
-          <div className="bg-gradient-to-r from-amber-600 to-red-600 text-white px-4 py-2.5 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs z-10 shrink-0">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-200 shrink-0" />
-              <span>
-                <strong>Free Trial Ended:</strong> Your 14-day trial has concluded. Activate a plan to maintain operations.
-              </span>
-            </div>
-            <Link
-              href="/settings"
-              className="inline-flex items-center justify-center gap-1.5 bg-white text-slate-900 hover:bg-slate-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-2xs shrink-0"
-            >
-              <span>Activate Plan</span>
             </Link>
           </div>
         )}

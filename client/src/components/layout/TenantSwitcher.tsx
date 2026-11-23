@@ -14,7 +14,7 @@ import { Input } from "../ui/input";
 import { Building2, Check, ChevronsUpDown, Plus, Store } from "lucide-react";
 
 export const TenantSwitcher: React.FC<{ isCollapsed?: boolean }> = ({ isCollapsed = false }) => {
-  const { tenants, currentTenant, switchTenant, createTenant } = useTenant();
+  const { tenants, currentTenant, switchTenant, createTenant, isLoading } = useTenant();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newBizName, setNewBizName] = useState("");
   const [newBizType, setNewBizType] = useState("Retail and Supermarket");
@@ -56,12 +56,21 @@ export const TenantSwitcher: React.FC<{ isCollapsed?: boolean }> = ({ isCollapse
               </div>
               {!isCollapsed && (
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-white tracking-tight leading-tight">
-                    {currentTenant.name}
-                  </p>
-                  <p className="truncate text-[11px] text-slate-400">
-                    {currentTenant.businessType}
-                  </p>
+                  {isLoading ? (
+                    <div className="space-y-1.5">
+                      <div className="h-2.5 w-28 rounded bg-slate-700 animate-pulse" />
+                      <div className="h-2 w-16 rounded bg-slate-800 animate-pulse" />
+                    </div>
+                  ) : (
+                    <>
+                      <p className="truncate text-xs font-bold text-white tracking-tight leading-tight">
+                        {currentTenant.name}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-400">
+                        {currentTenant.businessType}
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
             </div>

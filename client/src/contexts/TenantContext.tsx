@@ -7,11 +7,13 @@ interface TenantContextType {
   currentTenant: Tenant;
   currentBranch: Branch;
   allBranches: Branch[];
+  isLoading: boolean;
   switchTenant: (tenantId: string) => void;
   switchBranch: (branchId: string) => void;
   updateSettings: (settings: Partial<TenantSettings>) => Promise<void>;
   createTenant: (data: any) => Promise<Tenant>;
   formatCurrency: (amount: number | null | undefined) => string;
+  refreshTenants: () => Promise<void>;
 }
 
 const TenantContext = createContext<TenantContextType | undefined>(undefined);
@@ -45,6 +47,7 @@ const DEFAULT_EMPTY_TENANT: Tenant = {
 
 export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [currentTenantId, setCurrentTenantId] = useState<string>(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("active_tenant_id") || "";
@@ -72,6 +75,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     } catch (err) {
       console.warn("Failed to fetch tenants:", err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -170,11 +175,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentTenant,
         currentBranch,
         allBranches,
+        isLoading,
         switchTenant,
         switchBranch,
         updateSettings,
         createTenant,
         formatCurrency,
+        refreshTenants,
       }}
     >
       {children}

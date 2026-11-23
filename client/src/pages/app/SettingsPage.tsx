@@ -312,7 +312,6 @@ export default function SettingsPage() {
           <TabsTrigger value="security">Security &amp; PIN</TabsTrigger>
           <TabsTrigger value="branches">Store Branches ({allBranches.length})</TabsTrigger>
           <TabsTrigger value="tax">Tax and Currency</TabsTrigger>
-          <TabsTrigger value="roles">Role Permissions Matrix</TabsTrigger>
           <TabsTrigger value="subscription">Subscription and Limits</TabsTrigger>
         </TabsList>
 
@@ -506,102 +505,6 @@ export default function SettingsPage() {
             )}
           </Card>
 
-          {/* ── Protected Areas Reference Card ── */}
-          <Card className="p-6">
-            <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
-                    <Lock className="h-4 w-4" />
-                  </div>
-                  <CardTitle className="text-sm font-bold">Owner Security &amp; Master PIN Protection</CardTitle>
-                </div>
-                <p className="text-xs text-slate-500 max-w-xl">
-                  StoreGrid enforces a clean two-tier security model (Owner vs Staff). Configure the 4-digit master PIN required on the sales floor to authorize restricted staff actions and reveal protected financial records.
-                </p>
-              </div>
-            </div>
-
-            {/* List of Protected Areas */}
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                  <ShieldAlert className="h-3.5 w-3.5 text-blue-600" />
-                  <span>8 Store Areas &amp; Operations Protected from Staff (Owner PIN Required)</span>
-                </h4>
-                <span className="text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
-                  Two-Tier Enforcement: Owner &bull; Staff
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">1. Business Net Profit &amp; P&amp;L</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Net profit figures, margins, and bank reconciliation balances are masked on staff dashboard shifts.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">2. Wholesale Cost Prices (COGS)</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Product supplier cost/buying prices are hidden in catalog lists to safeguard business profit margins.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">3. Employee Payroll &amp; Salaries</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Staff salaries, monthly sales quotas, and compensation records are strictly confidential to the Owner.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">4. POS Post-Sale Voids &amp; Cart Clearing</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Canceling or voiding scanned customer items during checkout requires prompt Owner PIN approval.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">5. POS Manual Discounts</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Staff cannot deduct sale totals arbitrarily without Owner PIN authorization to prevent cash leakage.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">6. Customer Credit &amp; Debt Sales</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Releasing store inventory on &quot;Pay Later&quot; requires Owner PIN sign-off to prevent bad debt risks.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">7. Operating Expenses &amp; Cash Outflows</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Rent payments, store bills, petty cash disbursements, and supplier payments are locked to the Owner.</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 block">8. Blind Cash Drawer Closeout</span>
-                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Owner PIN</span>
-                  </div>
-                  <p className="text-slate-500 text-[11px]">Staff enter physical drawer totals blind without seeing expected figures to eliminate end-of-shift theft.</p>
-                </div>
-              </div>
-            </div>
-          </Card>
-
           {/* ── Disable Protection confirmation modal ── */}
           {showDisableModal && (
             <ManagerPasscodeModal
@@ -686,61 +589,6 @@ export default function SettingsPage() {
                 <Button type="submit" className="font-bold text-xs">Update Tax Settings</Button>
               </div>
             </form>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 4: RBAC Role Permission Matrix */}
-        <TabsContent value="roles" className="space-y-4">
-          <Card className="shadow-xs">
-            <CardHeader className="pb-2">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm font-bold">Two-Tier Access Control (Owner &amp; Staff)</CardTitle>
-                  <p className="text-xs text-slate-500">
-                    Operational permissions and security restrictions enforced across all StoreGrid business modules.
-                  </p>
-                </div>
-                <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full w-fit">
-                  Owner vs Staff Matrix
-                </span>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[600px]">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
-                  <tr>
-                    <th className="p-3.5">Module Feature</th>
-                    <th className="p-3.5 text-center">Owner (Full Admin)</th>
-                    <th className="p-3.5 text-center">Staff (POS &amp; Floor)</th>
-                    <th className="p-3.5">Access Policy</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {permissionMatrix.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="p-3.5 font-medium text-slate-900">{row.module}</td>
-                      <td className="p-3.5 text-center">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 mx-auto" />
-                      </td>
-                      <td className="p-3.5 text-center">
-                        {row.staff ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            <span>Allowed</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                            <Lock className="h-3 w-3 text-amber-600" />
-                            <span>Owner PIN</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3.5 text-xs text-slate-500">{row.note}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
           </Card>
         </TabsContent>
 
