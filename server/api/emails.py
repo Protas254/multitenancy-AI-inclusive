@@ -579,7 +579,10 @@ def send_registration_submitted_email(user, tenant):
 
 
 def send_account_approved_email(tenant):
-    """Notification sent when an administrator approves and activates a business tenant."""
+    """Notification sent when an administrator approves a new trial account (or delegates to paid upgrade email)."""
+    if (tenant.plan or "").lower() in ("growth", "enterprise", "starter", "professional", "pro"):
+        return send_subscription_upgraded_email(tenant)
+
     from .models import Membership
     membership = Membership.objects.filter(tenant=tenant, role__in=["owner", "admin"]).select_related("user").first()
     owner_email = (membership.user.email if membership and membership.user else None) or tenant.email
@@ -588,17 +591,24 @@ def send_account_approved_email(tenant):
     if not owner_email:
         return False
 
-    subject = f"🎉 Welcome! Your Business '{tenant.name}' Has Been Approved"
+    trial_end_str = (
+        tenant.trial_ends_at.strftime("%d %B %Y")
+        if getattr(tenant, "trial_ends_at", None)
+        else "14 Days from activation"
+    )
+
+    subject = f"🎉 Welcome! Your Business '{tenant.name}' 14-Day Free Trial is Active"
     body = f"""
-      <span class="badge badge-success">Account Approved &amp; Active</span>
-      <h2 style="margin-top: 4px; color: #0f172a;">Your StoreGrid Account is Ready!</h2>
+      <span class="badge badge-success">Trial Account Approved &amp; Active</span>
+      <h2 style="margin-top: 4px; color: #0f172a;">Your StoreGrid Free Trial is Ready!</h2>
       <p>Dear {owner_name},</p>
-      <p>Great news! The administrator has reviewed and <strong>approved</strong> your business account for <strong>{tenant.name}</strong>. Your store is now active and ready for business.</p>
+      <p>Great news! The administrator has reviewed and <strong>approved</strong> your new business account for <strong>{tenant.name}</strong>. Your 14-day free trial is now active.</p>
 
       <div class="stat-card">
         <p style="margin: 0 0 6px 0;"><strong>Business Name:</strong> {tenant.name}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Plan:</strong> 14-Day Free Trial (Full Enterprise Access)</p>
         <p style="margin: 0 0 6px 0;"><strong>Status:</strong> Active</p>
-        <p style="margin: 0 0 6px 0;"><strong>Trial Period:</strong> 14 Days Full Access</p>
+        <p style="margin: 0 0 6px 0;"><strong>Trial Ends On:</strong> {trial_end_str}</p>
         <p style="margin: 0;"><strong>Login Identifier:</strong> {owner_email}</p>
       </div>
 
@@ -606,8 +616,57 @@ def send_account_approved_email(tenant):
 
       <a href="https://storegrid.co.ke/login" class="btn">Log In to Your Store Dashboard &rarr;</a>
     """
-    text = f"Your StoreGrid business {tenant.name} has been approved and activated. You can now log in at https://storegrid.co.ke/login."
-    return _send_html_email(subject, owner_email, text, _get_base_template(subject, f"Store Approved: {tenant.name}", body))
+    text = f"Your StoreGrid trial for {tenant.name} has been approved and is active until {trial_end_str}. Log in at https://storegrid.co.ke/login."
+    return _send_html_email(subject, owner_email, text, _get_base_template(subject, f"Trial Approved: {tenant.name}", body))
+
+
+def send_subscription_upgraded_email(tenant):
+    """Notification sent when an administrator upgrades or reactivates a paid subscription after payment."""
+    from .models import Membership
+    membership = Membership.objects.filter(tenant=tenant, role__in=["owner", "admin"]).select_related("user").first()
+    owner_email = (membership.user.email if membership and membership.user else None) or tenant.email
+    owner_name = (membership.user.name if membership and membership.user else None) or "Store Owner"
+
+    if not owner_email:
+        return False
+
+    plan_key = (tenant.plan or "growth").lower()
+    plan_labels = {
+        "growth": "Growth Plan (KES 2,500 / month)",
+        "enterprise": "Enterprise Plan (KES 6,500 / month)",
+        "starter": "Starter Plan",
+        "professional": "Professional Plan",
+        "pro": "Pro Plan",
+    }
+    plan_display = plan_labels.get(plan_key, f"{plan_key.capitalize()} Plan")
+
+    sub_end_str = (
+        tenant.subscription_ends_at.strftime("%d %B %Y")
+        if getattr(tenant, "subscription_ends_at", None)
+        else "Active (Monthly Billing)"
+    )
+
+    subject = f"🚀 Subscription Activated: {tenant.name} is Now on the {plan_key.capitalize()} Plan!"
+    body = f"""
+      <span class="badge badge-success">Payment Confirmed &amp; Plan Active</span>
+      <h2 style="margin-top: 4px; color: #0f172a;">Your Subscription Has Been Activated!</h2>
+      <p>Dear {owner_name},</p>
+      <p>Thank you for your payment. Your StoreGrid subscription for <strong>{tenant.name}</strong> has been upgraded and activated by our team.</p>
+
+      <div class="stat-card">
+        <p style="margin: 0 0 6px 0;"><strong>Business Name:</strong> {tenant.name}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Active Package:</strong> {plan_display}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Status:</strong> Active</p>
+        <p style="margin: 0 0 6px 0;"><strong>Valid Until / Next Renewal:</strong> {sub_end_str}</p>
+        <p style="margin: 0;"><strong>Login Identifier:</strong> {owner_email}</p>
+      </div>
+
+      <p>All features included in your <strong>{plan_key.capitalize()} Plan</strong> are now unlocked and ready for uninterrupted business operations.</p>
+
+      <a href="https://storegrid.co.ke/login" class="btn">Open Your Store Dashboard &rarr;</a>
+    """
+    text = f"Payment confirmed! Your StoreGrid account {tenant.name} is now active on {plan_display} (valid until {sub_end_str}). Log in at https://storegrid.co.ke/login."
+    return _send_html_email(subject, owner_email, text, _get_base_template(subject, f"Subscription Active: {tenant.name}", body))
 
 
 def send_password_reset_email(user, reset_url):

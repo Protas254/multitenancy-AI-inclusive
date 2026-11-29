@@ -116,6 +116,8 @@ class Tenant(models.Model):
     @property
     def days_remaining_in_trial(self):
         from django.utils import timezone
+        if self.status == "active" or self.plan != "trial":
+            return None
         if self.trial_ends_at:
             diff = (self.trial_ends_at - timezone.now()).total_seconds()
             if diff <= 0:
@@ -125,6 +127,33 @@ class Tenant(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.id})"
+
+
+def gen_branch_id():
+    return f"br-{uuid.uuid4().hex[:8]}"
+
+
+class Branch(models.Model):
+    id = models.CharField(max_length=64, primary_key=True, default=gen_branch_id)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="branches")
+    name = models.CharField(max_length=255)
+    location = models.CharField(max_length=255, blank=True, default="")
+    address = models.TextField(blank=True, default="")
+    phone = models.CharField(max_length=50, blank=True, default="")
+    is_main = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_main", "created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.id:
+            self.id = gen_branch_id()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} ({self.tenant.name})"
 
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):

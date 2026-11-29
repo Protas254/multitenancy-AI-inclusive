@@ -1,12 +1,24 @@
 from django.db import models
 from rest_framework import serializers
 from .models import (
-    Tenant, User, Membership, Category, Supplier, Product, Customer,
+    Tenant, Branch, User, Membership, Category, Supplier, Product, Customer,
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
     LoyaltyTransaction, SaaSPlan, Inquiry
 )
+
+
+class BranchSerializer(serializers.ModelSerializer):
+    tenantId = serializers.CharField(source="tenant_id", read_only=True)
+    isMain = serializers.BooleanField(source="is_main", required=False)
+    isActive = serializers.BooleanField(source="is_active", required=False)
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Branch
+        fields = ["id", "tenantId", "name", "location", "address", "phone", "isMain", "isActive", "createdAt"]
+        read_only_fields = ["id", "tenantId", "createdAt"]
 
 class TenantSerializer(serializers.ModelSerializer):
     businessType = serializers.CharField(source="business_type", required=False, allow_blank=True)
@@ -88,6 +100,9 @@ class TenantSerializer(serializers.ModelSerializer):
         return st
 
     def get_branches(self, obj):
+        db_branches = obj.branches.filter(is_active=True)
+        if db_branches.exists():
+            return BranchSerializer(db_branches, many=True).data
         return [
             {
                 "id": f"br-{obj.id}",

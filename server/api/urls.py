@@ -2,7 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from django.http import JsonResponse
 from .views import (
-    TenantViewSet, CategoryViewSet, SupplierViewSet, ProductViewSet,
+    TenantViewSet, BranchViewSet, CategoryViewSet, SupplierViewSet, ProductViewSet,
     CustomerViewSet, SaleViewSet, ExpenseViewSet, StaffMemberViewSet,
     PayrollRecordViewSet, TargetViewSet, NotificationViewSet,
     DailyReconciliationViewSet, CreditAccountViewSet, CreditPaymentViewSet,
@@ -18,6 +18,7 @@ def health_check(request):
 
 router = DefaultRouter()
 router.register(r"tenants", TenantViewSet, basename="tenant")
+router.register(r"branches", BranchViewSet, basename="branch")
 router.register(r"categories", CategoryViewSet, basename="category")
 router.register(r"suppliers", SupplierViewSet, basename="supplier")
 router.register(r"products", ProductViewSet, basename="product")

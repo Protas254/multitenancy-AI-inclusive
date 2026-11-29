@@ -11,8 +11,10 @@ export const SubscriptionExpiredScreen: React.FC = () => {
 
   const businessName = currentTenant?.name || "My Business";
   const businessId = currentTenant?.id || "";
-  const trialEndDate = currentTenant?.trialEndsAt
-    ? new Date(currentTenant.trialEndsAt).toLocaleDateString("en-KE", {
+  const isPaidPlan = currentTenant?.plan && currentTenant.plan !== "trial";
+  const expiryDateRaw = isPaidPlan ? currentTenant?.subscriptionEndsAt : currentTenant?.trialEndsAt;
+  const expiryDate = expiryDateRaw
+    ? new Date(expiryDateRaw).toLocaleDateString("en-KE", {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -20,7 +22,9 @@ export const SubscriptionExpiredScreen: React.FC = () => {
     : "recently";
 
   const waMessage = encodeURIComponent(
-    `Hello StoreGrid Support,\n\nMy 14-day free trial has ended and I would like to activate a paid subscription to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Trial Ended: ${trialEndDate}\n\nPlease assist me in activating either the Growth Plan (KES 2,500/month) or Enterprise Plan (KES 6,500/month).\n\nThank you.`
+    isPaidPlan
+      ? `Hello StoreGrid Support,\n\nMy ${currentTenant.plan} subscription has ended and I would like to renew/reactivate my account to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Current Plan: ${currentTenant.plan}\n• Expired On: ${expiryDate}\n\nPlease assist me with renewing my Growth Plan (KES 2,500/month) or Enterprise Plan (KES 6,500/month).\n\nThank you.`
+      : `Hello StoreGrid Support,\n\nMy 14-day free trial has ended and I would like to activate a paid subscription to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Trial Ended: ${expiryDate}\n\nPlease assist me in activating either the Growth Plan (KES 2,500/month) or Enterprise Plan (KES 6,500/month).\n\nThank you.`
   );
   const waUrl = `https://wa.me/${ADMIN_WHATSAPP}?text=${waMessage}`;
 
@@ -39,19 +43,19 @@ export const SubscriptionExpiredScreen: React.FC = () => {
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-red-800 text-[11px] font-bold uppercase tracking-wider">
               <AlertTriangle className="h-3.5 w-3.5" />
-              Trial Period Concluded
+              {isPaidPlan ? "Subscription Expired" : "Trial Period Concluded"}
             </span>
           </div>
 
           {/* Title */}
           <div className="space-y-2">
             <h2 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">
-              Your 14-Day Free Trial Has Ended
+              {isPaidPlan ? "Your Subscription Has Ended" : "Your 14-Day Free Trial Has Ended"}
             </h2>
             <p className="text-sm text-slate-500 leading-relaxed">
-              Your trial for{" "}
+              {isPaidPlan ? "Your subscription for " : "Your trial for "}
               <span className="font-semibold text-slate-700">{businessName}</span>{" "}
-              ended on {trialEndDate}. Your store data is completely safe — contact our admin on WhatsApp to activate a paid plan and resume operations.
+              ended on {expiryDate}. Your store data is completely safe — contact our admin on WhatsApp to activate a paid plan and resume operations.
             </p>
           </div>
 

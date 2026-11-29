@@ -29,11 +29,14 @@ export default function AppLayout({ children }: { children?: React.ReactNode }) 
     return <Navigate to="/login" replace />;
   }
 
-  const isTrial = currentTenant.plan === "trial" || currentTenant.planStatus === "trial";
-  const isExpired = currentTenant.planStatus === "expired" || Boolean(currentTenant.isTrialExpired);
-  const daysLeft = currentTenant.daysRemainingInTrial ?? 14;
-  // User requested: "make this apprear when 2 days are remaining and animate it well as an alarm"
-  const showTrialAlarm = isTrial && !isExpired && daysLeft <= 2;
+  const isTrial = currentTenant.plan === "trial" && currentTenant.planStatus === "trial";
+  const isExpired =
+    currentTenant.planStatus === "expired" ||
+    Boolean(currentTenant.isTrialExpired) ||
+    Boolean(currentTenant.isAccessBlocked);
+  const daysLeft = currentTenant.daysRemainingInTrial;
+  // Only show trial alarm when actively on trial AND daysRemainingInTrial is a number <= 2
+  const showTrialAlarm = isTrial && !isExpired && typeof daysLeft === "number" && daysLeft <= 2;
 
   // When expired: show a clean full-screen lockout — NO sidebar, NO topbar
   if (isExpired) {

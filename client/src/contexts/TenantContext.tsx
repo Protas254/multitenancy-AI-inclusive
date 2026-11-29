@@ -12,6 +12,7 @@ interface TenantContextType {
   switchBranch: (branchId: string) => void;
   updateSettings: (settings: Partial<TenantSettings>) => Promise<void>;
   createTenant: (data: any) => Promise<Tenant>;
+  addBranch: (data: { name: string; location?: string; address?: string; phone?: string }) => Promise<Branch>;
   formatCurrency: (amount: number | null | undefined) => string;
   refreshTenants: () => Promise<void>;
 }
@@ -160,6 +161,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newT;
   };
 
+  const addBranch = async (data: { name: string; location?: string; address?: string; phone?: string }) => {
+    const branch = await tenantsApi.addBranch(data);
+    await refreshTenants();
+    switchBranch(branch.id);
+    return branch;
+  };
+
   const formatCurrency = (amount: number | null | undefined): string => {
     if (amount === null || amount === undefined || isNaN(amount)) {
       return `${currentTenant.settings.currency || "KES"} 0`;
@@ -180,6 +188,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         switchBranch,
         updateSettings,
         createTenant,
+        addBranch,
         formatCurrency,
         refreshTenants,
       }}

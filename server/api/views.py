@@ -15,14 +15,14 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from datetime import timedelta
 from .models import (
-    Tenant, User, Membership, Category, Supplier, Product, Customer,
+    Tenant, Branch, User, Membership, Category, Supplier, Product, Customer,
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
     LoyaltyTransaction, SaaSPlan
 )
 from .serializers import (
-    TenantSerializer, UserSerializer, MembershipSerializer, CategorySerializer,
+    TenantSerializer, BranchSerializer, UserSerializer, MembershipSerializer, CategorySerializer,
     SupplierSerializer, ProductSerializer, CustomerSerializer, SaleSerializer,
     ExpenseSerializer, StaffMemberSerializer, PayrollRecordSerializer,
     TargetSerializer, NotificationSerializer, DailyReconciliationSerializer,
@@ -176,6 +176,43 @@ class TenantViewSet(viewsets.ModelViewSet):
             tenant.status = "active"
             tenant.is_active = True
             tenant.save()
+
+
+class BranchViewSet(TenantScopedViewSet):
+    queryset = Branch.objects.all()
+    serializer_class = BranchSerializer
+
+    def perform_create(self, serializer):
+        self.check_subscription_active()
+        tenant_id = self.get_tenant_id()
+        if not tenant_id:
+            raise exceptions.ValidationError({"detail": "Active tenant ID is required to create a branch."})
+        tenant = get_object_or_404(Tenant, id=tenant_id)
+
+        # Ensure Main Branch exists in DB before adding additional branches
+        if not tenant.branches.exists():
+            Branch.objects.create(
+                tenant=tenant,
+                name="Main Branch",
+                location=tenant.address or "Main Location",
+                address=tenant.address or "Main Location",
+                phone=tenant.phone or "",
+                is_main=True,
+                is_active=True,
+            )
+
+        # Enforce max_branches based on tenant's active package
+        plan_key = (tenant.plan or "trial").lower()
+        default_limits = {"trial": 3, "growth": 2, "starter": 1, "enterprise": 999, "pro": 2, "professional": 2}
+        plan_obj = SaaSPlan.objects.filter(slug=plan_key).first()
+        max_branches = plan_obj.max_branches if plan_obj else default_limits.get(plan_key, 2)
+        current_count = tenant.branches.filter(is_active=True).count()
+        if current_count >= max_branches:
+            raise exceptions.PermissionDenied(
+                f"Your {plan_key.capitalize()} plan supports up to {max_branches} branch(es). Please upgrade to add more branches."
+            )
+
+        serializer.save(tenant=tenant, is_main=False, is_active=True)
 
 class CategoryViewSet(TenantScopedViewSet):
     queryset = Category.objects.all()
@@ -1291,10 +1328,19 @@ def login_view(request):
                 for m in memberships
             )
             if not has_active_tenant:
+                is_pending_only = any(m.tenant.status == "pending" for m in memberships)
+                if is_pending_only:
+                    return Response(
+                        {
+                            "detail": "Your business account is pending activation by the administrator. You will be notified once it is approved.",
+                            "pendingActivation": True,
+                        },
+                        status=status.HTTP_403_FORBIDDEN
+                    )
                 return Response(
                     {
-                        "detail": "Your business account is pending activation by the administrator. You will be notified once it is approved.",
-                        "pendingActivation": True,
+                        "detail": "Your business account is currently inactive. Please contact support to reactivate your account.",
+                        "pendingActivation": False,
                     },
                     status=status.HTTP_403_FORBIDDEN
                 )

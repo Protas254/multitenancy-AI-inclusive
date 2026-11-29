@@ -1,4 +1,4 @@
-import { Tenant } from "../types";
+import { Tenant, Branch } from "../types";
 import { apiClient } from "./client";
 
 export const tenantsApi = {
@@ -26,5 +26,9 @@ export const tenantsApi = {
 
   async createTenant(data: any): Promise<Tenant> {
     return await apiClient.post<Tenant>("/tenants/", data);
+  },
+
+  async addBranch(data: { name: string; location?: string; address?: string; phone?: string }): Promise<Branch> {
+    return await apiClient.post<Branch>("/branches/", data);
   },
 };
