@@ -77,16 +77,26 @@ class Tenant(models.Model):
             self.slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
         if (self.plan == "trial" or self.status == "trial") and not self.trial_ends_at:
             self.trial_ends_at = timezone.now() + datetime.timedelta(days=14)
-        # Keep status and is_active synchronized
-        if self.status in ("active", "trial"):
+
+        # Synchronize is_active <-> status, but respect explicit admin re-activations:
+        # If admin sets is_active=True while status is still "expired"/"pending", treat it
+        # as a manual re-activation — promote status to "active" so the account is unblocked.
+        if self.is_active and self.status in ("expired", "pending", "inactive", "suspended"):
+            self.status = "active"
+        elif self.status in ("active", "trial"):
             self.is_active = True
         elif self.status in ("pending", "inactive", "suspended", "expired"):
             self.is_active = False
+
         super().save(*args, **kwargs)
 
     @property
     def is_trial_expired(self):
         from django.utils import timezone
+        # If admin has re-activated the account (status=active, is_active=True),
+        # never consider it expired regardless of trial_ends_at.
+        if self.status == "active" and self.is_active:
+            return False
         if (self.status == "trial" or self.plan == "trial") and self.trial_ends_at:
             return self.trial_ends_at < timezone.now()
         return False
@@ -400,6 +410,9 @@ def gen_ltx_id():
 def gen_plan_id():
     return f"plan-{uuid.uuid4().hex[:10]}"
 
+def gen_inq_id():
+    return f"inq-{uuid.uuid4().hex[:10]}"
+
 
 class CreditAccount(models.Model):
     STATUS_CHOICES = [
@@ -645,3 +658,29 @@ class SaaSPlan(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.price} KES)"
+
+
+class Inquiry(models.Model):
+    INQUIRY_TYPE_CHOICES = [
+        ("demo", "Book Demo"),
+        ("contact", "General Contact"),
+    ]
+    id = models.CharField(max_length=64, primary_key=True, default=gen_inq_id)
+    name = models.CharField(max_length=255)
+    email = models.EmailField()
+    phone = models.CharField(max_length=50)
+    business_name = models.CharField(max_length=255, blank=True)
+    business_type = models.CharField(max_length=100, blank=True)
+    branches = models.CharField(max_length=50, blank=True)
+    message = models.TextField(blank=True)
+    inquiry_type = models.CharField(max_length=20, choices=INQUIRY_TYPE_CHOICES, default="contact")
+    is_resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "Inquiries & Leads"
+
+    def __str__(self):
+        return f"{self.name} - {self.business_name or self.email} ({self.inquiry_type})"
+

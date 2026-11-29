@@ -2,20 +2,27 @@ import React, { useState } from "react";
 import Link from "@/components/ui/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { Mail, ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
+import { authApi } from "@/lib/api/auth";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [isSent, setIsSent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      await authApi.forgotPassword(email.trim());
       setIsSent(true);
-    }, 600);
+    } catch (err: any) {
+      setError(err.message || "Failed to send reset link. Please check the email and try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -26,6 +33,13 @@ export default function ForgotPasswordPage() {
           Enter your registered business email and we&apos;ll send you a password recovery link.
         </p>
       </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {isSent ? (
         <div className="p-6 bg-emerald-50 border border-emerald-100 rounded-2xl text-center space-y-3">

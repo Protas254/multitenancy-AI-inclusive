@@ -115,7 +115,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
 
 export default function SettingsPage() {
   const { currentTenant, updateSettings, allBranches } = useTenant();
-  const { currentRole } = useAuth();
+  const { currentRole, user } = useAuth();
   const { isProtectionEnabled, enableProtection, disableProtection, changePin } = useSecurity();
 
   // Profile Form
@@ -235,24 +235,35 @@ export default function SettingsPage() {
   };
 
   const handleSwitchPlan = async (targetPlan: SaaSPlan) => {
-    if (!window.confirm(`Switch subscription to ${targetPlan.name} at ${formatKES(targetPlan.price)}/month?`)) {
+    if (user?.isSuperAdmin) {
+      if (!window.confirm(`Superadmin: Switch subscription to ${targetPlan.name} at ${formatKES(targetPlan.price)}/month?`)) {
+        return;
+      }
+      setIsSwitchingPlan(true);
+      try {
+        await apiClient.patch(`/tenants/${currentTenant.id}/`, {
+          plan: targetPlan.id,
+        });
+        currentTenant.plan = targetPlan.id as any;
+        currentTenant.planStatus = targetPlan.id === "trial" ? "trial" : "active";
+        setSaveMessage(`Successfully activated ${targetPlan.name} package!`);
+        setIsSaved(true);
+        setTimeout(() => setIsSaved(false), 3000);
+      } catch (err: any) {
+        alert(err.message || "Failed to switch plan.");
+      } finally {
+        setIsSwitchingPlan(false);
+      }
       return;
     }
-    setIsSwitchingPlan(true);
-    try {
-      await apiClient.patch(`/tenants/${currentTenant.id}/`, {
-        plan: targetPlan.id,
-      });
-      currentTenant.plan = targetPlan.id as any;
-      currentTenant.planStatus = targetPlan.id === "trial" ? "trial" : "active";
-      setSaveMessage(`Successfully activated ${targetPlan.name} package!`);
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 3000);
-    } catch (err: any) {
-      alert(err.message || "Failed to switch plan.");
-    } finally {
-      setIsSwitchingPlan(false);
-    }
+
+    // Standard merchants: open WhatsApp activation concierge with store details
+    const businessName = currentTenant?.name || "My Business";
+    const businessId = currentTenant?.id || "";
+    const waMessage = encodeURIComponent(
+      `Hello StoreGrid Support,\n\nI would like to activate the ${targetPlan.name} (${formatKES(targetPlan.price)}/month) for my store.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n\nPlease assist me with payment settlement and account activation.\n\nThank you.`
+    );
+    window.open(`https://wa.me/254743849304?text=${waMessage}`, "_blank");
   };
 
   const handleSaveTax = async (e: React.FormEvent) => {
@@ -625,30 +636,30 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* Usage Meters */}
+            {/* Dynamic Usage Meters */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-800 text-xs">
               <div className="space-y-1.5">
                 <div className="flex justify-between text-slate-400">
                   <span>Staff Seats</span>
-                  <span className="text-white font-bold">5 / 15</span>
+                  <span className="text-white font-bold">{currentTenant.staffCount || 1} / {currentTenant.plan === 'enterprise' ? 'Unlimited' : '10'}</span>
                 </div>
-                <Progress value={33} max={100} indicatorClassName="bg-blue-500" />
+                <Progress value={Math.min(100, Math.round(((currentTenant.staffCount || 1) / 10) * 100))} max={100} indicatorClassName="bg-blue-500" />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-slate-400">
                   <span>Products Catalog</span>
-                  <span className="text-white font-bold">145 / Unlimited</span>
+                  <span className="text-white font-bold">{currentTenant.productsCount || 0} / {currentTenant.plan === 'enterprise' ? 'Unlimited' : '5,000'}</span>
                 </div>
-                <Progress value={15} max={100} indicatorClassName="bg-emerald-500" />
+                <Progress value={Math.min(100, Math.round(((currentTenant.productsCount || 0) / 5000) * 100))} max={100} indicatorClassName="bg-emerald-500" />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-slate-400">
-                  <span>Invoices this Month</span>
-                  <span className="text-white font-bold">45 / 1,000</span>
+                  <span>Active Branches</span>
+                  <span className="text-white font-bold">{allBranches.length || 1} / {currentTenant.plan === 'enterprise' ? 'Unlimited' : '3'}</span>
                 </div>
-                <Progress value={5} max={100} indicatorClassName="bg-purple-500" />
+                <Progress value={Math.min(100, Math.round(((allBranches.length || 1) / 3) * 100))} max={100} indicatorClassName="bg-purple-500" />
               </div>
             </div>
           </Card>

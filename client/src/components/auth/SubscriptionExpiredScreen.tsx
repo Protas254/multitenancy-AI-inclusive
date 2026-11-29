@@ -25,8 +25,7 @@ export const SubscriptionExpiredScreen: React.FC = () => {
   const waUrl = `https://wa.me/${ADMIN_WHATSAPP}?text=${waMessage}`;
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-sm p-6 overflow-auto">
-      <div className="max-w-md w-full bg-white rounded-3xl border border-amber-200 shadow-2xl overflow-hidden">
+    <div className="max-w-md w-full bg-white rounded-3xl border border-amber-200 shadow-2xl overflow-hidden">
         {/* Top accent stripe */}
         <div className="bg-gradient-to-r from-amber-400 via-orange-500 to-red-600 h-2 w-full" />
 
@@ -98,6 +97,5 @@ export const SubscriptionExpiredScreen: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
   );
 };

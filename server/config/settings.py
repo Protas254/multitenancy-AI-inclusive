@@ -33,6 +33,15 @@ CSRF_TRUSTED_ORIGINS = [
 # Honor the 'X-Forwarded-Proto' header for request.is_secure() behind Nginx/Cloudflare
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+SITE_URL = os.environ.get('SITE_URL') or os.environ.get('VITE_SITE_URL') or 'https://storegrid.co.ke'
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+
+
 INSTALLED_APPS = [
     'jazzmin',
     'django.contrib.admin',

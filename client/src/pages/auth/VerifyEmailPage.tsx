@@ -6,20 +6,15 @@ import { Mail, CheckCircle2, ArrowRight } from "lucide-react";
 export default function VerifyEmailPage() {
   return (
     <div className="text-center space-y-6">
-      <div className="flex h-16 w-16 mx-auto items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-        <Mail className="h-8 w-8" />
+      <div className="flex h-16 w-16 mx-auto items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+        <CheckCircle2 className="h-8 w-8" />
       </div>
 
       <div className="space-y-2">
-        <h1 className="text-2xl font-black tracking-tight text-slate-900">Verify your email</h1>
+        <h1 className="text-2xl font-black tracking-tight text-slate-900">Email Confirmed</h1>
         <p className="text-xs text-slate-500 max-w-sm mx-auto">
-          We sent a verification link to your registered email address. Please confirm your email to activate your full StoreGrid account.
+          Your registered email address has been verified. You can now access your StoreGrid store dashboard.
         </p>
-      </div>
-
-      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
-        Did not receive the email?{" "}
-        <button className="text-blue-600 font-semibold hover:underline">Click here to resend</button>
       </div>
 
       <div className="pt-2">

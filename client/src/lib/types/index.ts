@@ -87,6 +87,10 @@ export interface Tenant {
   isTrialExpired?: boolean;
   subscriptionEndsAt?: string;
   isAccessBlocked?: boolean;
+  staffCount?: number;
+  productsCount?: number;
+  monthlyRevenue?: number;
+  totalSalesVolume?: number;
   nextBillingDate?: string;
   createdAt: string;
 }

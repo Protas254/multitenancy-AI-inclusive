@@ -5,7 +5,8 @@ from django.shortcuts import redirect
 from django.db.models import Sum
 from .models import (
     Tenant, User, Membership, Category, Supplier, Product, Customer,
-    Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification
+    Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
+    Inquiry
 )
 
 class MembershipInline(admin.TabularInline):
@@ -155,6 +156,11 @@ class TenantAdmin(admin.ModelAdmin):
         if tenant:
             tenant.status = "active"
             tenant.is_active = True
+            # Clear trial expiry so is_trial_expired stops blocking access.
+            # If they were on a trial plan, move them to growth so they can use the app.
+            if tenant.plan == "trial":
+                tenant.plan = "growth"
+            tenant.trial_ends_at = None
             tenant.save()
             try:
                 from .emails import send_account_approved_email
@@ -243,6 +249,10 @@ class TenantAdmin(admin.ModelAdmin):
         for tenant in queryset:
             tenant.status = "active"
             tenant.is_active = True
+            # Clear trial expiry so is_trial_expired stops blocking access.
+            if tenant.plan == "trial":
+                tenant.plan = "growth"
+            tenant.trial_ends_at = None
             tenant.save()
             try:
                 from .emails import send_account_approved_email
@@ -332,3 +342,12 @@ class NotificationAdmin(TenantScopedModelAdmin):
     list_display = ("title", "tenant", "type", "is_read", "created_at")
     search_fields = ("title", "tenant__name")
     list_filter = ("tenant", "type", "is_read")
+
+
+@admin.register(Inquiry)
+class InquiryAdmin(admin.ModelAdmin):
+    list_display = ("name", "email", "phone", "business_name", "inquiry_type", "is_resolved", "created_at")
+    search_fields = ("name", "email", "phone", "business_name", "message")
+    list_filter = ("inquiry_type", "is_resolved", "created_at")
+    list_editable = ("is_resolved",)
+

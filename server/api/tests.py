@@ -229,3 +229,53 @@ class TenantApprovalFlowTestCase(TestCase):
         }, format="json")
         self.assertEqual(approved_login_res.status_code, 200)
         self.assertIn("token", approved_login_res.json())
+
+    def test_forgot_and_reset_password_flow(self):
+        user = User.objects.create_user(
+            username="reset_user@store.co.ke",
+            email="reset_user@store.co.ke",
+            password="OldPassword123!",
+            name="Reset User"
+        )
+        # Request password reset
+        forgot_res = self.client.post("/api/v1/auth/forgot-password/", {
+            "email": "reset_user@store.co.ke"
+        }, format="json")
+        self.assertEqual(forgot_res.status_code, 200)
+
+        # Generate tokens directly to test reset endpoint
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.http import urlsafe_base64_encode
+        from django.utils.encoding import force_bytes
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+
+        # Confirm password reset
+        reset_res = self.client.post("/api/v1/auth/reset-password/", {
+            "uid": uid,
+            "token": token,
+            "password": "BrandNewPassword123!"
+        }, format="json")
+        self.assertEqual(reset_res.status_code, 200)
+
+        # Verify new password works
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("BrandNewPassword123!"))
+
+    def test_inquiry_lead_creation(self):
+        payload = {
+            "name": "Kiprono Arap",
+            "email": "kiprono@eldoretchemists.co.ke",
+            "phone": "+254711223344",
+            "businessName": "Eldoret Central Chemist",
+            "businessType": "Pharmacy & Chemist",
+            "branches": "2",
+            "message": "Interested in POS with barcode scanner support.",
+            "inquiryType": "demo"
+        }
+        res = self.client.post("/api/v1/inquiries/", payload, format="json")
+        self.assertEqual(res.status_code, 201)
+        from api.models import Inquiry
+        self.assertTrue(Inquiry.objects.filter(email="kiprono@eldoretchemists.co.ke").exists())
+

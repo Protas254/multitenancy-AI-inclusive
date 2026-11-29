@@ -78,4 +78,25 @@ export const authApi = {
       localStorage.removeItem("sme_simulated_role");
     }
   },
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return apiClient.post<{ message: string }>("/auth/forgot-password/", { email });
+  },
+
+  async resetPassword(data: { uid: string; token: string; password: string }): Promise<{ message: string }> {
+    return apiClient.post<{ message: string }>("/auth/reset-password/", data);
+  },
+
+  async submitInquiry(data: {
+    name: string;
+    email: string;
+    phone: string;
+    businessName?: string;
+    businessType?: string;
+    branches?: string;
+    message?: string;
+    inquiryType?: "demo" | "contact";
+  }): Promise<{ message: string; inquiry: any }> {
+    return apiClient.post<{ message: string; inquiry: any }>("/inquiries/", data);
+  },
 };

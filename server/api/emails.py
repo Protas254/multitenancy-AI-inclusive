@@ -608,3 +608,61 @@ def send_account_approved_email(tenant):
     """
     text = f"Your StoreGrid business {tenant.name} has been approved and activated. You can now log in at https://storegrid.co.ke/login."
     return _send_html_email(subject, owner_email, text, _get_base_template(subject, f"Store Approved: {tenant.name}", body))
+
+
+def send_password_reset_email(user, reset_url):
+    """Transactional email sent when a user requests a password reset."""
+    recipient_email = user.email
+    user_name = user.name or "StoreGrid User"
+    subject = "🔑 Reset Your StoreGrid Password"
+
+    body = f"""
+      <span class="badge badge-info">Security Notice</span>
+      <h2 style="margin-top: 4px; color: #0f172a;">Password Reset Request</h2>
+      <p>Hello {user_name},</p>
+      <p>We received a request to reset your password for your StoreGrid account (<strong>{recipient_email}</strong>).</p>
+      <p>Click the button below to choose a secure new password. This link is valid for 1 hour.</p>
+
+      <a href="{reset_url}" class="btn">Reset Password &rarr;</a>
+
+      <p style="margin-top: 24px; font-size: 12px; color: #64748b;">
+        If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
+      </p>
+      <p style="font-size: 11px; color: #94a3b8; word-break: break-all;">
+        Direct link: {reset_url}
+      </p>
+    """
+    text = f"Hello {user_name},\n\nClick the link below to reset your StoreGrid password:\n{reset_url}\n\nIf you did not make this request, please ignore this email."
+    return _send_html_email(subject, recipient_email, text, _get_base_template(subject, "Password Reset Link", body))
+
+
+def send_inquiry_notification_email(inquiry):
+    """Alert email sent to admin when a new inquiry or demo request is submitted on the website."""
+    from django.conf import settings
+    admin_email = getattr(settings, "DEFAULT_FROM_EMAIL", "storegridkenya@gmail.com")
+    # extract email address if formatted as "Name <email@domain>"
+    if "<" in admin_email and ">" in admin_email:
+        admin_email = admin_email.split("<")[1].split(">")[0].strip()
+
+    subject = f"📩 New {inquiry.get_inquiry_type_display()}: {inquiry.name} ({inquiry.business_name or 'Prospective Merchant'})"
+    body = f"""
+      <span class="badge badge-info">{inquiry.get_inquiry_type_display()}</span>
+      <h2 style="margin-top: 4px; color: #0f172a;">New Website Lead Received</h2>
+      <div class="stat-card">
+        <p style="margin: 0 0 6px 0;"><strong>Full Name:</strong> {inquiry.name}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Email:</strong> <a href="mailto:{inquiry.email}">{inquiry.email}</a></p>
+        <p style="margin: 0 0 6px 0;"><strong>Phone / WhatsApp:</strong> <a href="tel:{inquiry.phone}">{inquiry.phone}</a></p>
+        <p style="margin: 0 0 6px 0;"><strong>Business Name:</strong> {inquiry.business_name or 'N/A'}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Business Type:</strong> {inquiry.business_type or 'N/A'}</p>
+        <p style="margin: 0 0 6px 0;"><strong>Branches:</strong> {inquiry.branches or '1'}</p>
+        <p style="margin: 0;"><strong>Message / Notes:</strong></p>
+        <p style="margin: 4px 0 0 0; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-style: italic;">
+          {inquiry.message or 'No additional details provided.'}
+        </p>
+      </div>
+
+      <p>Quick action: You can reach out directly via WhatsApp at <a href="https://wa.me/{inquiry.phone.replace(' ', '').replace('+', '')}">https://wa.me/{inquiry.phone}</a>.</p>
+    """
+    text = f"New {inquiry.get_inquiry_type_display()} from {inquiry.name} ({inquiry.email}, {inquiry.phone}). Business: {inquiry.business_name}. Message: {inquiry.message}"
+    return _send_html_email(subject, admin_email, text, _get_base_template(subject, f"Lead: {inquiry.name}", body))
+

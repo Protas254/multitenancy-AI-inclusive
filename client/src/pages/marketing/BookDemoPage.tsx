@@ -17,9 +17,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { authApi } from "@/lib/api/auth";
 
 export default function BookDemoPage() {
   const [submitted, setSubmitted] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -30,9 +33,27 @@ export default function BookDemoPage() {
     notes: "",
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setError(null);
+    setIsLoading(true);
+    try {
+      await authApi.submitInquiry({
+        name: form.fullName,
+        email: form.email,
+        phone: form.phone,
+        businessName: form.businessName,
+        businessType: form.businessType,
+        branches: form.branches,
+        message: form.notes,
+        inquiryType: "demo",
+      });
+      setSubmitted(true);
+    } catch (err: any) {
+      setError(err.message || "Failed to submit demo request. Please try again or chat with us on WhatsApp.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -177,7 +198,13 @@ export default function BookDemoPage() {
                 />
               </div>
 
-              <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs h-10 shadow-sm">
+              {error && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <Button type="submit" isLoading={isLoading} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs h-10 shadow-sm">
                 Request Product Demo
               </Button>
             </form>

@@ -5,7 +5,7 @@ from .models import (
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
-    LoyaltyTransaction, SaaSPlan
+    LoyaltyTransaction, SaaSPlan, Inquiry
 )
 
 class TenantSerializer(serializers.ModelSerializer):
@@ -589,4 +589,20 @@ class SaaSPlanSerializer(serializers.ModelSerializer):
             "id", "slug", "name", "price", "billingPeriod", "description",
             "features", "maxStaff", "maxProducts", "maxInvoicesPerMonth", "maxBranches", "isPopular", "isActive"
         ]
+
+
+class InquirySerializer(serializers.ModelSerializer):
+    businessName = serializers.CharField(source="business_name", required=False, allow_blank=True)
+    businessType = serializers.CharField(source="business_type", required=False, allow_blank=True)
+    inquiryType = serializers.CharField(source="inquiry_type", required=False, default="contact")
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Inquiry
+        fields = [
+            "id", "name", "email", "phone", "businessName", "businessType",
+            "branches", "message", "inquiryType", "createdAt"
+        ]
+        read_only_fields = ["id", "createdAt"]
+
 

@@ -53,11 +53,6 @@ class TenantScopedViewSet(viewsets.ModelViewSet):
             if first_membership:
                 tenant_id = first_membership.tenant_id
 
-        # 4. Last resort: first tenant in DB
-        if not tenant_id:
-            first_tenant = Tenant.objects.first()
-            tenant_id = first_tenant.id if first_tenant else None
-
         if user.is_authenticated and not user.is_superuser and tenant_id:
             has_access = user.memberships.filter(tenant_id=tenant_id).exists()
             if not has_access:
@@ -128,6 +123,14 @@ class TenantViewSet(viewsets.ModelViewSet):
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+
+        # Disallow non-superusers from escalating subscription plan or status
+        if not request.user.is_superuser:
+            data.pop("plan", None)
+            data.pop("status", None)
+            data.pop("is_active", None)
+            data.pop("trialEndsAt", None)
+            data.pop("subscriptionEndsAt", None)
 
         # Handle nested settings payload
         settings_payload = data.get("settings")
@@ -1284,7 +1287,7 @@ def login_view(request):
             # Note: expired-trial tenants are still allowed to log in — they see
             # the UI lockout screen and can contact support to reactivate.
             has_active_tenant = any(
-                m.tenant.is_active or m.tenant.status == "trial"
+                m.tenant.is_active or m.tenant.status in ("trial", "active", "expired")
                 for m in memberships
             )
             if not has_active_tenant:
@@ -1425,6 +1428,85 @@ def register_view(request):
         "pendingActivation": True,
         "businessName": business_name,
         "email": email,
+    }, status=status.HTTP_201_CREATED)
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def forgot_password_view(request):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.http import urlsafe_base64_encode
+    from django.utils.encoding import force_bytes
+    from django.conf import settings
+    from .emails import send_password_reset_email
+
+    email = (request.data.get("email") or "").strip().lower()
+    if not email:
+        return Response({"detail": "Email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = User.objects.filter(email__iexact=email).first()
+    if user:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        site_url = getattr(settings, "SITE_URL", "https://storegrid.co.ke")
+        reset_url = f"{site_url.rstrip('/')}/reset-password?uid={uid}&token={token}"
+        try:
+            send_password_reset_email(user, reset_url)
+        except Exception:
+            pass
+
+    return Response({
+        "message": "If this email is registered, a password recovery link has been sent to your inbox."
+    })
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def reset_password_view(request):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.http import urlsafe_base64_decode
+    from django.utils.encoding import force_str
+
+    uid = request.data.get("uid") or ""
+    token = request.data.get("token") or ""
+    password = request.data.get("password") or ""
+
+    if not uid or not token or not password:
+        return Response({"detail": "UID, token, and new password are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if len(password) < 6:
+        return Response({"detail": "Password must be at least 6 characters."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return Response({"detail": "Invalid or expired reset link."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not default_token_generator.check_token(user, token):
+        return Response({"detail": "Invalid or expired reset token. Please request a new link."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user.set_password(password)
+    user.save()
+    return Response({"message": "Your password has been successfully updated. You can now log in."})
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def inquiry_create_view(request):
+    from .models import Inquiry
+    from .serializers import InquirySerializer
+    from .emails import send_inquiry_notification_email
+
+    serializer = InquirySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    inquiry = serializer.save()
+
+    try:
+        send_inquiry_notification_email(inquiry)
+    except Exception:
+        pass
+
+    return Response({
+        "message": "Thank you! Your message has been received. Our team will contact you shortly.",
+        "inquiry": serializer.data
     }, status=status.HTTP_201_CREATED)
 
 @api_view(["GET"])

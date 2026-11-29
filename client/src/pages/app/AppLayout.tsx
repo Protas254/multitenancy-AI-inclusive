@@ -35,17 +35,12 @@ export default function AppLayout({ children }: { children?: React.ReactNode }) 
   // User requested: "make this apprear when 2 days are remaining and animate it well as an alarm"
   const showTrialAlarm = isTrial && !isExpired && daysLeft <= 2;
 
-  // When expired: show full-screen lockout (sidebar + topbar still visible so they know they're logged in)
+  // When expired: show a clean full-screen lockout — NO sidebar, NO topbar
   if (isExpired) {
     return (
-      <div className="flex h-screen w-full bg-slate-50 overflow-hidden text-slate-900">
+      <div className="flex h-screen w-full items-center justify-center bg-slate-950 overflow-auto p-4">
         <SEO noindex={true} nofollow={true} />
-        <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden min-w-0">
-          <Topbar />
-          <SubscriptionExpiredScreen />
-        </div>
-        <PushNotificationPrompt />
+        <SubscriptionExpiredScreen />
       </div>
     );
   }

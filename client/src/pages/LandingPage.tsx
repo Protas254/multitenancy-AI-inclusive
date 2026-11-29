@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { adminApi } from "@/lib/api/admin";
+import { authApi } from "@/lib/api/auth";
 import { SaaSPlan } from "@/lib/types";
 import { formatKES } from "@/lib/utils";
 import heroBg from "@/assets/hero-bg.webp";
@@ -138,10 +139,28 @@ export default function LandingPage() {
     businessName: "",
     message: "",
   });
+  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
 
-  const handleContactSubmit = (e: React.FormEvent) => {
+  const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setContactSubmitted(true);
+    setContactError(null);
+    setIsSubmittingContact(true);
+    try {
+      await authApi.submitInquiry({
+        name: contactForm.name,
+        email: contactForm.email,
+        phone: contactForm.phone,
+        businessName: contactForm.businessName,
+        message: contactForm.message,
+        inquiryType: "contact",
+      });
+      setContactSubmitted(true);
+    } catch (err: any) {
+      setContactError(err.message || "Failed to submit message. Please try again or reach out on WhatsApp.");
+    } finally {
+      setIsSubmittingContact(false);
+    }
   };
 
   const modules = [
@@ -527,7 +546,13 @@ export default function LandingPage() {
                     />
                   </div>
 
-                  <Button type="submit" className="w-full sm:w-auto gap-2 font-bold text-xs shadow-sm">
+                  {contactError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                      {contactError}
+                    </div>
+                  )}
+
+                  <Button type="submit" isLoading={isSubmittingContact} className="w-full sm:w-auto gap-2 font-bold text-xs shadow-sm">
                     <Send className="h-3.5 w-3.5" />
                     <span>Submit Inquiry</span>
                   </Button>

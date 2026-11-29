@@ -16,7 +16,7 @@ export interface SecurityContextType {
 const SecurityContext = createContext<SecurityContextType | undefined>(undefined);
 
 export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentTenant } = useTenant();
+  const { currentTenant, updateSettings } = useTenant();
   const tenantId = currentTenant?.id || "default";
 
   const pinStorageKey = `storegrid_pin_${tenantId}`;
@@ -66,8 +66,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const verifyPin = (pin: string): boolean => {
     if (!pin) return false;
-    // Check against active PIN or master fallback (1234, 9999)
-    return pin === securityPin || pin === "1234" || pin === "9999" || pin === "admin";
+    return pin === securityPin;
   };
 
   const unlock = (pin: string): boolean => {
@@ -113,6 +112,11 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setSecurityPin(newPin);
     if (typeof window !== "undefined") {
       localStorage.setItem(pinStorageKey, newPin);
+    }
+    try {
+      updateSettings({ managerPin: newPin } as any).catch(() => {});
+    } catch {
+      // non-blocking
     }
     return { success: true };
   };

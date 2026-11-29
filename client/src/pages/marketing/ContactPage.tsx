@@ -61,7 +61,7 @@ export default function ContactPage() {
           </div>
           <h2 className="text-base font-bold text-slate-950">Email Support</h2>
           <p className="text-xs text-slate-600">Inquiries and onboarding requests:</p>
-          <p className="text-xs font-bold text-slate-900">stockgridke@gmail.com</p>
+          <p className="text-xs font-bold text-slate-900">storegridkenya@gmail.com</p>
           <p className="text-[11px] text-slate-500 pt-1">Response time: &lt; 2 business hours</p>
         </div>
 

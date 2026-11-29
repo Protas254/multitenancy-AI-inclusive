@@ -9,7 +9,8 @@ from .views import (
     StockMovementViewSet, InvoiceViewSet, PurchaseViewSet,
     LoyaltyRewardViewSet, LoyaltyTransactionViewSet, SaaSPlanViewSet,
     login_view, register_view, current_user_view, monthly_reconciliation_report,
-    admin_platform_stats, saas_plans_view, dashboard_stats_view
+    admin_platform_stats, saas_plans_view, dashboard_stats_view,
+    forgot_password_view, reset_password_view, inquiry_create_view
 )
 
 def health_check(request):
@@ -41,7 +42,10 @@ urlpatterns = [
     path("health/", health_check, name="health_check"),
     path("auth/login/", login_view, name="auth_login"),
     path("auth/register/", register_view, name="auth_register"),
+    path("auth/forgot-password/", forgot_password_view, name="auth_forgot_password"),
+    path("auth/reset-password/", reset_password_view, name="auth_reset_password"),
     path("auth/me/", current_user_view, name="auth_me"),
+    path("inquiries/", inquiry_create_view, name="inquiries"),
     path("reports/monthly-reconciliation/", monthly_reconciliation_report, name="monthly_reconciliation_report"),
     path("admin/stats/", admin_platform_stats, name="admin_platform_stats"),
     path("plans/", saas_plans_view, name="saas_plans"),

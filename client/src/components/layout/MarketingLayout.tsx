@@ -133,7 +133,7 @@ export const MarketingFooter: React.FC = () => {
             </p>
             <div className="text-[11px] text-slate-500">
               Support: <span className="text-slate-300">+254 743 849 304</span> |{" "}
-              <span className="text-slate-300">stockgridke@gmail.com</span>
+              <span className="text-slate-300">storegridkenya@gmail.com</span>
             </div>
           </div>
 
