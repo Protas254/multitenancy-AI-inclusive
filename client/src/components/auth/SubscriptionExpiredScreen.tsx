@@ -23,8 +23,8 @@ export const SubscriptionExpiredScreen: React.FC = () => {
 
   const waMessage = encodeURIComponent(
     isPaidPlan
-      ? `Hello StoreGrid Support,\n\nMy ${currentTenant.plan} subscription has ended and I would like to renew/reactivate my account to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Current Plan: ${currentTenant.plan}\n• Expired On: ${expiryDate}\n\nPlease assist me with renewing my Growth Plan (KES 2,500/month) or Enterprise Plan (KES 6,500/month).\n\nThank you.`
-      : `Hello StoreGrid Support,\n\nMy 14-day free trial has ended and I would like to activate a paid subscription to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Trial Ended: ${expiryDate}\n\nPlease assist me in activating either the Growth Plan (KES 2,500/month) or Enterprise Plan (KES 6,500/month).\n\nThank you.`
+      ? `Hello StoreGrid Support,\n\nMy ${currentTenant.plan} subscription has ended and I would like to renew/reactivate my account to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Current Plan: ${currentTenant.plan}\n• Expired On: ${expiryDate}\n\nPlease assist me with renewing my Growth Plan (KES 1,500/month) or Enterprise Plan (KES 3,000/month).\n\nThank you.`
+      : `Hello StoreGrid Support,\n\nMy 14-day free trial has ended and I would like to activate a paid subscription to continue using the platform.\n\nBusiness Details:\n• Business Name: ${businessName}\n• Account ID: ${businessId}\n• Trial Ended: ${expiryDate}\n\nPlease assist me in activating either the Growth Plan (KES 1,500/month) or Enterprise Plan (KES 3,000/month).\n\nThank you.`
   );
   const waUrl = `https://wa.me/${ADMIN_WHATSAPP}?text=${waMessage}`;
 
@@ -66,11 +66,11 @@ export const SubscriptionExpiredScreen: React.FC = () => {
             </p>
             <div className="flex justify-between items-center text-sm">
               <span className="text-slate-700">🚀 Growth Plan</span>
-              <span className="font-black text-slate-900">KES 2,500 / mo</span>
+              <span className="font-black text-slate-900">KES 1,500 / mo</span>
             </div>
             <div className="flex justify-between items-center text-sm">
               <span className="text-slate-700">🏢 Enterprise Plan</span>
-              <span className="font-black text-slate-900">KES 6,500 / mo</span>
+              <span className="font-black text-slate-900">KES 3,000 / mo</span>
             </div>
           </div>
 

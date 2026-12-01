@@ -286,8 +286,8 @@ class TenantAdmin(admin.ModelAdmin):
                     <div class="field">
                         <label for="plan">Select Package / Plan (based on user payment)</label>
                         <select name="plan" id="plan">
-                            <option value="growth" {'selected' if tenant.plan == 'growth' else ''}>🚀 Growth Plan — KES 2,500 / month (Up to 2 Branches, Loyalty)</option>
-                            <option value="enterprise" {'selected' if tenant.plan == 'enterprise' else ''}>🏢 Enterprise Plan — KES 6,500 / month (Unlimited Branches, Payroll, All Features)</option>
+                            <option value="growth" {'selected' if tenant.plan == 'growth' else ''}>🚀 Growth Plan — KES 1,500 / month (Up to 2 Branches, Loyalty)</option>
+                            <option value="enterprise" {'selected' if tenant.plan == 'enterprise' else ''}>🏢 Enterprise Plan — KES 3,000 / month (Unlimited Branches, Payroll, All Features)</option>
                             <option value="trial">★ 14-Day Free Trial (Reset Trial)</option>
                         </select>
                     </div>

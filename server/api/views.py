@@ -1623,7 +1623,7 @@ def admin_platform_stats(request):
     total_tenants = Tenant.objects.count()
     active_tenants = Tenant.objects.filter(status="active").count()
 
-    plan_prices = {"growth": 2500, "enterprise": 6500}
+    plan_prices = {"growth": 1500, "enterprise": 3000}
     mrr = sum(plan_prices.get(t.plan.lower(), 0) for t in Tenant.objects.filter(status="active"))
 
     total_sales_volume = float(Sale.objects.aggregate(Sum("total_amount"))["total_amount__sum"] or 0)
@@ -1675,7 +1675,7 @@ def saas_plans_view(request):
             "id": "growth",
             "slug": "growth",
             "name": "Growth Plan",
-            "price": 2500,
+            "price": 1500,
             "billing_period": "monthly",
             "description": "Built for growing retail shops, supermarkets, and boutiques requiring staff control & credit management.",
             "features": [
@@ -1702,7 +1702,7 @@ def saas_plans_view(request):
             "id": "enterprise",
             "slug": "enterprise",
             "name": "Enterprise Plan",
-            "price": 6500,
+            "price": 3000,
             "billing_period": "monthly",
             "description": "For multi-branch retail chains, supermarkets, central warehouses, and franchise networks.",
             "features": [

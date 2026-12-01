@@ -371,7 +371,7 @@ class Command(BaseCommand):
             {
                 "id": "growth",
                 "name": "Growth Plan",
-                "price": 2500,
+                "price": 1500,
                 "billing_period": "monthly",
                 "description": "Built for growing retail shops, supermarkets, and boutiques requiring staff control & credit management.",
                 "features": [
@@ -396,7 +396,7 @@ class Command(BaseCommand):
             {
                 "id": "enterprise",
                 "name": "Enterprise Plan",
-                "price": 6500,
+                "price": 3000,
                 "billing_period": "monthly",
                 "description": "For multi-branch retail chains, supermarkets, central warehouses, and franchise networks.",
                 "features": [

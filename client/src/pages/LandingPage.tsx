@@ -70,7 +70,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
     id: "growth",
     slug: "growth",
     name: "Growth Plan",
-    price: 2500,
+    price: 1500,
     billingPeriod: "monthly",
     description: "Ideal for growing retail stores, supermarkets, and boutiques requiring staff control & credit management.",
     features: [
@@ -97,7 +97,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
     id: "enterprise",
     slug: "enterprise",
     name: "Enterprise Plan",
-    price: 6500,
+    price: 3000,
     billingPeriod: "monthly",
     description: "For multi-branch retail chains, supermarkets, central warehouses, and franchise networks.",
     features: [

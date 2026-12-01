@@ -419,8 +419,8 @@ export default function RegisterPage() {
               className="flex h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
             >
               <option value="trial">14-Day Free Trial — KES 0 (Full Enterprise Access)</option>
-              <option value="growth">Growth Plan — KES 2,500/mo (Includes 14-day trial)</option>
-              <option value="enterprise">Enterprise Plan — KES 6,500/mo (Includes 14-day trial)</option>
+              <option value="growth">Growth Plan — KES 1,500/mo (Includes 14-day trial)</option>
+              <option value="enterprise">Enterprise Plan — KES 3,000/mo (Includes 14-day trial)</option>
             </select>
           </div>
 

@@ -62,7 +62,7 @@ const PRICING_PLANS: PricingPlan[] = [
   {
     name: "Growth Pro",
     tagline: "Expanded scale with customer credit ledgers, loyalty & B2B invoicing.",
-    price: "KES 2,000",
+    price: "KES 1,500",
     cadence: "per month",
     popular: true,
     idealFor: "Growing retail stores, multi-counter supermarkets & wholesale grocers.",

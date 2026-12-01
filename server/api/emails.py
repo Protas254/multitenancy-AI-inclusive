@@ -632,8 +632,8 @@ def send_subscription_upgraded_email(tenant):
 
     plan_key = (tenant.plan or "growth").lower()
     plan_labels = {
-        "growth": "Growth Plan (KES 2,500 / month)",
-        "enterprise": "Enterprise Plan (KES 6,500 / month)",
+        "growth": "Growth Plan (KES 1,500 / month)",
+        "enterprise": "Enterprise Plan (KES 3,000 / month)",
         "starter": "Starter Plan",
         "professional": "Professional Plan",
         "pro": "Pro Plan",
