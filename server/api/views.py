@@ -175,7 +175,36 @@ class TenantViewSet(viewsets.ModelViewSet):
         if tenant.plan in ("growth", "enterprise", "pro", "professional") and tenant.status in ("trial", "expired", "pending"):
             tenant.status = "active"
             tenant.is_active = True
-            tenant.save()
+            tenant.save(update_fields=["status", "is_active"])
+
+    @action(detail=True, methods=["POST"], url_path="reset-pin")
+    def reset_pin(self, request, pk=None):
+        """
+        Verify the logged-in user's account password and set a new 4-digit
+        Store Manager PIN for this tenant.
+        """
+        tenant = self.get_object()
+        password = request.data.get("password") or ""
+        new_pin = str(request.data.get("newPin") or "").strip()
+
+        if not password or not request.user.check_password(password):
+            return Response(
+                {"detail": "Incorrect account password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not re.match(r"^\d{4}$", new_pin):
+            return Response(
+                {"detail": "New PIN must be exactly 4 digits."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(tenant.raw_settings, dict):
+            tenant.raw_settings = {}
+        tenant.raw_settings["managerPin"] = new_pin
+        tenant.save(update_fields=["raw_settings"])
+
+        return Response({"detail": "Security PIN reset successfully.", "managerPin": new_pin})
 
 
 class BranchViewSet(TenantScopedViewSet):

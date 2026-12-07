@@ -1,16 +1,20 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { useTenant } from "./TenantContext";
+import { apiClient } from "@/lib/api/client";
 
 export interface SecurityContextType {
   isProtectionEnabled: boolean;
-  securityPin: string;
+  securityPin: string | null;
+  hasPin: boolean;
   isUnlocked: boolean;
   verifyPin: (pin: string) => boolean;
   unlock: (pin: string) => boolean;
   lock: () => void;
   enableProtection: () => void;
   disableProtection: (pin?: string) => boolean;
+  setupPin: (newPin: string) => { success: boolean; error?: string };
   changePin: (currentPin: string, newPin: string) => { success: boolean; error?: string };
+  resetPinWithPassword: (password: string, newPin: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const SecurityContext = createContext<SecurityContextType | undefined>(undefined);
@@ -22,14 +26,21 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const pinStorageKey = `storegrid_pin_${tenantId}`;
   const enabledStorageKey = `storegrid_protection_enabled_${tenantId}`;
 
-  // Read stored values with sensible defaults
-  const [securityPin, setSecurityPin] = useState<string>(() => {
+  const resolveStoredPin = (): string | null => {
+    const serverPin = (currentTenant?.settings as any)?.managerPin;
+    if (serverPin && /^\d{4}$/.test(String(serverPin))) {
+      return String(serverPin);
+    }
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem(pinStorageKey);
-      if (saved) return saved;
+      if (saved && /^\d{4}$/.test(saved)) {
+        return saved;
+      }
     }
-    return (currentTenant?.settings as any)?.managerPin || "1234";
-  });
+    return null;
+  };
+
+  const [securityPin, setSecurityPin] = useState<string | null>(() => resolveStoredPin());
 
   const [isProtectionEnabled, setIsProtectionEnabled] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
@@ -38,21 +49,14 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return saved === "true";
       }
     }
-    return true; // Enabled by default
+    return true;
   });
 
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
 
-  // Sync state whenever the tenant changes
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedPin = localStorage.getItem(pinStorageKey);
-      if (savedPin) {
-        setSecurityPin(savedPin);
-      } else {
-        const defaultPin = (currentTenant?.settings as any)?.managerPin || "1234";
-        setSecurityPin(defaultPin);
-      }
+      setSecurityPin(resolveStoredPin());
 
       const savedEnabled = localStorage.getItem(enabledStorageKey);
       if (savedEnabled !== null) {
@@ -62,10 +66,24 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       setIsUnlocked(false);
     }
-  }, [tenantId]);
+  }, [tenantId, (currentTenant?.settings as any)?.managerPin]);
+
+  const hasPin = Boolean(securityPin && /^\d{4}$/.test(securityPin));
+
+  const persistPin = (newPin: string) => {
+    setSecurityPin(newPin);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(pinStorageKey, newPin);
+    }
+    try {
+      updateSettings({ managerPin: newPin } as any).catch(() => {});
+    } catch {
+      // non-blocking
+    }
+  };
 
   const verifyPin = (pin: string): boolean => {
-    if (!pin) return false;
+    if (!pin || !hasPin) return false;
     return pin === securityPin;
   };
 
@@ -90,7 +108,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const disableProtection = (pin?: string): boolean => {
-    if (pin && !verifyPin(pin)) {
+    if (hasPin && pin && !verifyPin(pin)) {
       return false;
     }
     setIsProtectionEnabled(false);
@@ -101,24 +119,50 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return true;
   };
 
+  const setupPin = (newPin: string): { success: boolean; error?: string } => {
+    if (!newPin || newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
+      return { success: false, error: "PIN must be exactly 4 digits (numeric only)." };
+    }
+    persistPin(newPin);
+    setIsUnlocked(true);
+    return { success: true };
+  };
+
   const changePin = (currentPin: string, newPin: string): { success: boolean; error?: string } => {
+    if (!hasPin) {
+      return setupPin(newPin);
+    }
     if (!verifyPin(currentPin)) {
       return { success: false, error: "Incorrect current PIN. Please check and try again." };
     }
     if (!newPin || newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
       return { success: false, error: "New PIN must be exactly 4 digits (numeric only)." };
     }
+    persistPin(newPin);
+    return { success: true };
+  };
 
-    setSecurityPin(newPin);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(pinStorageKey, newPin);
+  const resetPinWithPassword = async (
+    password: string,
+    newPin: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!password) {
+      return { success: false, error: "Please enter your account password." };
+    }
+    if (!newPin || newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
+      return { success: false, error: "New PIN must be exactly 4 digits (numeric only)." };
     }
     try {
-      updateSettings({ managerPin: newPin } as any).catch(() => {});
-    } catch {
-      // non-blocking
+      await apiClient.post(`/tenants/${tenantId}/reset-pin/`, { password, newPin });
+      setSecurityPin(newPin);
+      if (typeof window !== "undefined") {
+        localStorage.setItem(pinStorageKey, newPin);
+      }
+      setIsUnlocked(true);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Failed to reset PIN. Check your password." };
     }
-    return { success: true };
   };
 
   return (
@@ -126,13 +170,16 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         isProtectionEnabled,
         securityPin,
+        hasPin,
         isUnlocked,
         verifyPin,
         unlock,
         lock,
         enableProtection,
         disableProtection,
+        setupPin,
         changePin,
+        resetPinWithPassword,
       }}
     >
       {children}

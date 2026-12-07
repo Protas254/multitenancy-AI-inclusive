@@ -117,7 +117,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
 export default function SettingsPage() {
   const { currentTenant, updateSettings, allBranches, addBranch } = useTenant();
   const { currentRole, user } = useAuth();
-  const { isProtectionEnabled, enableProtection, disableProtection, changePin } = useSecurity();
+  const { isProtectionEnabled, hasPin, enableProtection, disableProtection, setupPin, changePin, resetPinWithPassword } = useSecurity();
 
   // Profile Form
   const [profile, setProfile] = useState({
@@ -162,6 +162,9 @@ export default function SettingsPage() {
   // Security UI state
   const [showDisableModal, setShowDisableModal] = useState(false);
   const [showChangePinForm, setShowChangePinForm] = useState(false);
+  const [isForgotPinMode, setIsForgotPinMode] = useState(false);
+  const [accountPasswordInput, setAccountPasswordInput] = useState("");
+  const [isResettingPin, setIsResettingPin] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState("");
   const [newPinInput, setNewPinInput] = useState("");
   const [confirmPinInput, setConfirmPinInput] = useState("");
@@ -247,20 +250,40 @@ export default function SettingsPage() {
     }
   };
 
-  const handleChangePin = () => {
+  const handleChangePin = async () => {
     setChangePinError("");
     setChangePinSuccess(false);
     if (newPinInput !== confirmPinInput) {
       setChangePinError("New PIN and confirm PIN do not match.");
       return;
     }
-    const result = changePin(currentPinInput, newPinInput);
+
+    if (isForgotPinMode) {
+      setIsResettingPin(true);
+      const res = await resetPinWithPassword(accountPasswordInput, newPinInput);
+      setIsResettingPin(false);
+      if (res.success) {
+        setChangePinSuccess(true);
+        setAccountPasswordInput("");
+        setNewPinInput("");
+        setConfirmPinInput("");
+        setIsForgotPinMode(false);
+        setSaveMessage("Security PIN reset successfully!");
+        setIsSaved(true);
+        setTimeout(() => { setIsSaved(false); setShowChangePinForm(false); setChangePinSuccess(false); }, 2500);
+      } else {
+        setChangePinError(res.error || "Failed to reset PIN.");
+      }
+      return;
+    }
+
+    const result = hasPin ? changePin(currentPinInput, newPinInput) : setupPin(newPinInput);
     if (result.success) {
       setChangePinSuccess(true);
       setCurrentPinInput("");
       setNewPinInput("");
       setConfirmPinInput("");
-      setSaveMessage("Security PIN updated successfully!");
+      setSaveMessage(hasPin ? "Security PIN updated successfully!" : "Security PIN set successfully!");
       setIsSaved(true);
       setTimeout(() => { setIsSaved(false); setShowChangePinForm(false); setChangePinSuccess(false); }, 2500);
     } else {
@@ -476,36 +499,74 @@ export default function SettingsPage() {
                   size="sm"
                   variant="outline"
                   className="text-xs font-bold"
-                  onClick={() => setShowChangePinForm((v) => !v)}
+                  onClick={() => {
+                    setShowChangePinForm((v) => !v);
+                    setIsForgotPinMode(false);
+                    setChangePinError("");
+                  }}
                 >
                   <KeyRound className="h-3.5 w-3.5 mr-1" />
-                  Change PIN
+                  {hasPin ? "Change PIN" : "Set Security PIN"}
                 </Button>
               </div>
             </div>
 
-            {/* Change PIN inline form */}
+            {/* Set / Change / Forgot PIN inline form */}
             {showChangePinForm && (
               <div className="pt-4 pb-2 space-y-3 max-w-sm">
-                <p className="text-xs font-bold text-slate-700">Change Security PIN</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-700">
+                    {isForgotPinMode
+                      ? "Reset Forgotten PIN"
+                      : hasPin
+                      ? "Change Security PIN"
+                      : "Set Your 4-Digit Security PIN"}
+                  </p>
+                  {hasPin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsForgotPinMode((v) => !v);
+                        setChangePinError("");
+                      }}
+                      className="text-[11px] font-semibold text-blue-600 hover:underline"
+                    >
+                      {isForgotPinMode ? "Use Current PIN" : "Forgot PIN?"}
+                    </button>
+                  )}
+                </div>
                 {changePinError && (
                   <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{changePinError}</p>
                 )}
                 {changePinSuccess && (
                   <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-2">PIN updated successfully!</p>
                 )}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600">Current PIN</label>
-                  <Input
-                    type="password"
-                    eyeToggle
-                    maxLength={4}
-                    placeholder="Current 4-digit PIN"
-                    value={currentPinInput}
-                    onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, ""))}
-                    className="font-mono tracking-widest h-10 text-sm"
-                  />
-                </div>
+                {isForgotPinMode ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">Account Password</label>
+                    <Input
+                      type="password"
+                      eyeToggle
+                      placeholder="Enter your login password"
+                      value={accountPasswordInput}
+                      onChange={(e) => setAccountPasswordInput(e.target.value)}
+                      className="h-10 text-sm"
+                    />
+                  </div>
+                ) : hasPin ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">Current PIN</label>
+                    <Input
+                      type="password"
+                      eyeToggle
+                      maxLength={4}
+                      placeholder="Current 4-digit PIN"
+                      value={currentPinInput}
+                      onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, ""))}
+                      className="font-mono tracking-widest h-10 text-sm"
+                    />
+                  </div>
+                ) : null}
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-600">New PIN</label>
                   <Input
@@ -534,9 +595,10 @@ export default function SettingsPage() {
                   <Button
                     size="sm"
                     className="text-xs font-bold"
+                    isLoading={isResettingPin}
                     onClick={handleChangePin}
                   >
-                    Update PIN
+                    {isForgotPinMode ? "Reset PIN" : hasPin ? "Update PIN" : "Save PIN"}
                   </Button>
                   <Button
                     size="sm"
