@@ -166,14 +166,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* Footer Notice */}
             <div className="text-center text-[10px] text-slate-500 pt-1 space-y-0.5">
               <p className="whitespace-pre-line">{tenant.settings.receiptFooter}</p>
-              <p className="pt-2 font-mono text-[9px] text-slate-400">Powered by StoreGrid Retail Cloud</p>
+              <p className="pt-2 font-mono text-[9px] text-slate-400">Powered by StoreGrid Cloud · storegrid.co.ke</p>
             </div>
           </div>
         </div>
 
         {/* Footer — Done button always visible */}
         <div className="flex-shrink-0 px-6 py-3 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
-          <p className="text-[10px] text-slate-400 font-mono">Powered by StoreGrid Retail Cloud</p>
+          <p className="text-[10px] text-slate-400 font-mono">Powered by StoreGrid Cloud · storegrid.co.ke</p>
           <Button
             size="sm"
             onClick={onClose}

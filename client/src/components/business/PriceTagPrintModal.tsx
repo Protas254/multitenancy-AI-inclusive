@@ -77,6 +77,7 @@ export const PriceTagPrintModal: React.FC<PriceTagPrintModalProps> = ({
   const [showBarcode, setShowBarcode] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [showExpiry, setShowExpiry] = useState(true);
+  const [showBranding, setShowBranding] = useState(true);
 
   useEffect(() => {
     if (isOpen) {
@@ -216,6 +217,12 @@ export const PriceTagPrintModal: React.FC<PriceTagPrintModalProps> = ({
         ctx.font = "10px monospace";
         ctx.fillText(footerParts.join("  •  ").slice(0, 38), cx, curY);
       }
+
+      if (showBranding) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "8px monospace";
+        ctx.fillText("Powered by StoreGrid Cloud · storegrid.co.ke", cx, y + cardH - 8);
+      }
     });
 
     const link = document.createElement("a");
@@ -321,7 +328,7 @@ export const PriceTagPrintModal: React.FC<PriceTagPrintModalProps> = ({
           {showBarcode && (
             <BarcodeSvg
               value={codeValue}
-              height={isThermalPrint ? (preset === "thermal-40x25" ? 13 : 16) : isCompact ? 18 : 22}
+              height={isThermalPrint ? (preset === "thermal-40x25" ? 11 : 13) : isCompact ? 16 : 19}
             />
           )}
           <div className="flex items-center justify-center gap-1.5 text-[7.5px] font-mono text-slate-600 truncate leading-none">
@@ -330,6 +337,15 @@ export const PriceTagPrintModal: React.FC<PriceTagPrintModalProps> = ({
               <span className="font-semibold text-slate-800 shrink-0">EXP: {product.nearestExpiryDate}</span>
             )}
           </div>
+          {showBranding && (
+            <p
+              className={`${
+                isThermalPrint || isCompact ? "text-[5.5px]" : "text-[6.5px]"
+              } font-mono text-slate-400 truncate leading-none pt-0.5`}
+            >
+              Powered by StoreGrid Cloud · storegrid.co.ke
+            </p>
+          )}
         </div>
       </div>
     );
@@ -450,6 +466,15 @@ export const PriceTagPrintModal: React.FC<PriceTagPrintModalProps> = ({
                     className="rounded border-slate-300"
                   />
                   <span>Show Expiry Date (if tracked)</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showBranding}
+                    onChange={(e) => setShowBranding(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Show StoreGrid Branding</span>
                 </label>
               </div>
 

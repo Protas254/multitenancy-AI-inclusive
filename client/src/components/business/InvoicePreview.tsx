@@ -169,6 +169,9 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
             <p className="whitespace-pre-line">{invoice.terms || "Goods delivered in good order. Payment due strictly on agreed terms."}</p>
           </div>
         </div>
+        <div className="pt-4 text-center text-[10px] font-mono text-slate-400">
+          Powered by StoreGrid Cloud · storegrid.co.ke
+        </div>
       </div>
     </div>
   );
