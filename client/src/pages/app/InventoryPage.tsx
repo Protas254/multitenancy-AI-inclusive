@@ -3,7 +3,7 @@ import Link from "@/components/ui/link";
 import { useTenant } from "@/contexts/TenantContext";
 import { productsApi } from "@/lib/api/products";
 import { inventoryApi } from "@/lib/api/inventory";
-import { Product, StockMovement, StockAdjustmentRequest } from "@/lib/types";
+import { Product, StockMovement, StockAdjustmentRequest, ExpirySummary } from "@/lib/types";
 import { formatKES, formatDateTime } from "@/lib/utils";
 import { StatCard } from "@/components/business/StatCard";
 import { DataTable, Column } from "@/components/business/DataTable";
@@ -12,12 +12,19 @@ import { BulkProductUploadModal } from "@/components/business/BulkProductUploadM
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Boxes, SlidersHorizontal, AlertTriangle, ArrowRightLeft, TrendingUp, DollarSign, Upload } from "lucide-react";
+import { Boxes, SlidersHorizontal, AlertTriangle, ArrowRightLeft, TrendingUp, DollarSign, Upload, Clock } from "lucide-react";
 
 export default function InventoryPage() {
   const { currentTenant } = useTenant();
   const [products, setProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [expirySummary, setExpirySummary] = useState<ExpirySummary>({
+    warningDays: 30,
+    expiredCount: 0,
+    expiringSoonCount: 0,
+    totalAffectedUnits: 0,
+    batches: [],
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
@@ -26,12 +33,14 @@ export default function InventoryPage() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [prodData, movData] = await Promise.all([
+      const [prodData, movData, expData] = await Promise.all([
         productsApi.getProducts(currentTenant.id),
         inventoryApi.getMovements(currentTenant.id),
+        productsApi.getExpirySummary(),
       ]);
       setProducts(prodData);
       setMovements(movData);
+      setExpirySummary(expData);
     } finally {
       setIsLoading(false);
     }
@@ -229,6 +238,49 @@ export default function InventoryPage() {
           iconBg="bg-emerald-50 text-emerald-600"
         />
       </div>
+
+      {/* Expiring / Expired Batches Attention Section */}
+      {expirySummary.batches.length > 0 && (
+        <Card className="border-rose-200/80 bg-rose-50/20 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-rose-600" />
+              <CardTitle className="text-sm font-bold text-slate-900">Expiry Attention</CardTitle>
+            </div>
+            <span className="text-xs font-semibold text-rose-800 bg-rose-100 px-2.5 py-0.5 rounded-full">
+              {expirySummary.expiredCount > 0 ? `${expirySummary.expiredCount} expired • ` : ""}
+              {expirySummary.expiringSoonCount} expiring within {expirySummary.warningDays}d ({expirySummary.totalAffectedUnits} units)
+            </span>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-rose-100 text-xs">
+              {expirySummary.batches.map((batch) => (
+                <div key={batch.id} className="flex items-center justify-between p-3.5">
+                  <div>
+                    <Link href={`/products/${batch.productId}`} className="font-semibold text-slate-900 hover:underline">
+                      {batch.productName}
+                    </Link>
+                    <p className="text-[10px] text-slate-500">
+                      Batch: {batch.batchNumber} • Expires: {batch.expiryDate} • {batch.quantityRemaining} units remaining
+                    </p>
+                  </div>
+                  <span
+                    className={`font-semibold px-2.5 py-0.5 rounded-full ${
+                      batch.status === "expired"
+                        ? "bg-red-100 text-red-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {batch.status === "expired"
+                      ? `Expired ${Math.abs(batch.daysUntilExpiry)}d ago`
+                      : `${batch.daysUntilExpiry}d left`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Low Stock Attention Section */}
       {products.filter((p) => p.currentStock <= p.minStockLevel).length > 0 && (

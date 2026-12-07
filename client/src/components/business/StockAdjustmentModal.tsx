@@ -28,6 +28,8 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
   const [quantity, setQuantity] = useState<number>(1);
   const [reason, setReason] = useState<string>("Manual inventory count adjustment");
   const [notes, setNotes] = useState<string>("");
+  const [expiryDate, setExpiryDate] = useState<string>("");
+  const [batchNumber, setBatchNumber] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   if (!product) return null;
@@ -50,7 +52,10 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
         quantity,
         reason,
         notes,
+        ...(type === "increase" && expiryDate ? { expiryDate, batchNumber: batchNumber || undefined } : {}),
       });
+      setExpiryDate("");
+      setBatchNumber("");
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -124,6 +129,27 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
               <option value="Internal store transfer">Store transfer</option>
             </select>
           </div>
+
+          {type === "increase" && (
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Expiry Date (Optional)</label>
+                <Input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Batch # (Optional)</label>
+                <Input
+                  placeholder="Auto-generated"
+                  value={batchNumber}
+                  onChange={(e) => setBatchNumber(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">Notes (Optional)</label>

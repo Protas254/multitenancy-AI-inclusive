@@ -19,7 +19,7 @@ from .models import (
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
-    LoyaltyTransaction, SaaSPlan
+    LoyaltyTransaction, SaaSPlan, ProductBatch
 )
 from .serializers import (
     TenantSerializer, BranchSerializer, UserSerializer, MembershipSerializer, CategorySerializer,
@@ -28,7 +28,7 @@ from .serializers import (
     TargetSerializer, NotificationSerializer, DailyReconciliationSerializer,
     CreditAccountSerializer, CreditPaymentSerializer, StockMovementSerializer,
     InvoiceSerializer, PurchaseSerializer, LoyaltyRewardSerializer,
-    LoyaltyTransactionSerializer, SaaSPlanSerializer
+    LoyaltyTransactionSerializer, SaaSPlanSerializer, ProductBatchSerializer
 )
 
 from rest_framework import exceptions
@@ -201,15 +201,21 @@ class BranchViewSet(TenantScopedViewSet):
                 is_active=True,
             )
 
-        # Enforce max_branches based on tenant's active package
+        # Enforce max_branches based on tenant's active package:
+        # Only Enterprise (and Enterprise-access Trial) plans can add extra branches.
         plan_key = (tenant.plan or "trial").lower()
-        default_limits = {"trial": 3, "growth": 2, "starter": 1, "enterprise": 999, "pro": 2, "professional": 2}
+        if plan_key not in ("enterprise", "trial"):
+            raise exceptions.PermissionDenied(
+                f"Adding extra branches is only available on the Enterprise plan (current plan: {plan_key.capitalize()}). Please upgrade to Enterprise."
+            )
+
+        default_limits = {"trial": 3, "growth": 1, "starter": 1, "enterprise": 999, "pro": 1, "professional": 1}
         plan_obj = SaaSPlan.objects.filter(slug=plan_key).first()
-        max_branches = plan_obj.max_branches if plan_obj else default_limits.get(plan_key, 2)
+        max_branches = plan_obj.max_branches if plan_obj else default_limits.get(plan_key, 1)
         current_count = tenant.branches.filter(is_active=True).count()
         if current_count >= max_branches:
             raise exceptions.PermissionDenied(
-                f"Your {plan_key.capitalize()} plan supports up to {max_branches} branch(es). Please upgrade to add more branches."
+                f"Your {plan_key.capitalize()} plan supports up to {max_branches} branch(es). Please upgrade to Enterprise to add more branches."
             )
 
         serializer.save(tenant=tenant, is_main=False, is_active=True)
@@ -221,6 +227,48 @@ class CategoryViewSet(TenantScopedViewSet):
 class SupplierViewSet(TenantScopedViewSet):
     queryset = Supplier.objects.all()
     serializer_class = SupplierSerializer
+
+def _parse_optional_date(val):
+    if not val:
+        return None
+    if hasattr(val, "year"):
+        return val
+    from datetime import date
+    try:
+        return date.fromisoformat(str(val).strip()[:10])
+    except ValueError:
+        return None
+
+
+def deduct_batches_fefo(product, quantity, batch_id=None):
+    """
+    Deduct sold/adjusted units from active ProductBatches using FEFO
+    (First Expired, First Out). If the product has no batches, this is a no-op.
+    """
+    if not product or quantity <= 0:
+        return
+    remaining = int(quantity)
+    if batch_id:
+        target = ProductBatch.objects.filter(id=batch_id, product=product, quantity_remaining__gt=0).first()
+        if target:
+            take = min(target.quantity_remaining, remaining)
+            target.quantity_remaining -= take
+            target.save(update_fields=["quantity_remaining", "updated_at"])
+            remaining -= take
+    if remaining <= 0:
+        return
+
+    batches = ProductBatch.objects.filter(
+        product=product, quantity_remaining__gt=0
+    ).order_by("expiry_date", "created_at")
+    for batch in batches:
+        if remaining <= 0:
+            break
+        take = min(batch.quantity_remaining, remaining)
+        batch.quantity_remaining -= take
+        batch.save(update_fields=["quantity_remaining", "updated_at"])
+        remaining -= take
+
 
 class ProductViewSet(TenantScopedViewSet):
     queryset = Product.objects.all()
@@ -239,7 +287,22 @@ class ProductViewSet(TenantScopedViewSet):
         if not category:
             category = Category.objects.filter(tenant=tenant).first()
             
-        serializer.save(tenant=tenant, category=category)
+        product = serializer.save(tenant=tenant, category=category)
+
+        expiry_date = _parse_optional_date(
+            self.request.data.get("expiryDate") or self.request.data.get("expiry_date")
+        )
+        if expiry_date and product.current_stock > 0:
+            batch_number = (self.request.data.get("batchNumber") or "").strip()
+            ProductBatch.objects.create(
+                tenant=tenant,
+                product=product,
+                batch_number=batch_number,
+                expiry_date=expiry_date,
+                quantity_initial=product.current_stock,
+                quantity_remaining=product.current_stock,
+                notes="Initial stock batch",
+            )
 
     @action(detail=False, methods=["GET"], url_path="template")
     def download_template(self, request):
@@ -741,6 +804,7 @@ class SaleViewSet(TenantScopedViewSet):
             if product:
                 product.current_stock = max(0, product.current_stock - qty)
                 product.save()
+                deduct_batches_fefo(product, qty)
                 from .notifications import trigger_low_stock_notification
                 trigger_low_stock_notification(product)
 
@@ -1036,6 +1100,21 @@ class StockMovementViewSet(TenantScopedViewSet):
         product.current_stock = new_stock
         product.save()
 
+        expiry_date = _parse_optional_date(data.get("expiryDate") or data.get("expiry_date"))
+        batch_number = (data.get("batchNumber") or "").strip()
+        if diff > 0 and expiry_date:
+            ProductBatch.objects.create(
+                tenant=tenant,
+                product=product,
+                batch_number=batch_number,
+                expiry_date=expiry_date,
+                quantity_initial=diff,
+                quantity_remaining=diff,
+                notes=reason or "Stock adjustment",
+            )
+        elif diff < 0:
+            deduct_batches_fefo(product, abs(diff), batch_id=data.get("batchId"))
+
         full_reason = f"{reason} - {notes}" if notes else reason
         StockMovement.objects.create(
             tenant=tenant,
@@ -1225,6 +1304,7 @@ class PurchaseViewSet(TenantScopedViewSet):
         purchase.save()
 
         staff_name = request.data.get("staffName", request.user.name or request.user.username or "Store Manager")
+        batch_details = request.data.get("batchDetails") or {}
         for item in purchase.items.all():
             item.quantity_received = item.quantity_ordered
             item.save()
@@ -1234,6 +1314,22 @@ class PurchaseViewSet(TenantScopedViewSet):
                 nxt = prev + item.quantity_ordered
                 item.product.current_stock = nxt
                 item.product.save()
+
+                item_meta = batch_details.get(item.id) or batch_details.get(item.product_id) or {}
+                expiry_date = _parse_optional_date(
+                    item_meta.get("expiryDate") if isinstance(item_meta, dict) else None
+                )
+                if expiry_date and item.quantity_ordered > 0:
+                    ProductBatch.objects.create(
+                        tenant=purchase.tenant,
+                        product=item.product,
+                        purchase=purchase,
+                        batch_number=(item_meta.get("batchNumber") or "").strip(),
+                        expiry_date=expiry_date,
+                        quantity_initial=item.quantity_ordered,
+                        quantity_remaining=item.quantity_ordered,
+                        notes=f"Received on {purchase.purchase_number}",
+                    )
 
                 StockMovement.objects.create(
                     tenant=purchase.tenant,
@@ -1841,5 +1937,69 @@ def dashboard_stats_view(request):
         "topProducts": top_products,
         "target": target_data,
     })
+
+
+class ProductBatchViewSet(TenantScopedViewSet):
+    queryset = ProductBatch.objects.select_related("product").all()
+    serializer_class = ProductBatchSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        product_id = self.request.query_params.get("productId")
+        if product_id:
+            qs = qs.filter(product_id=product_id)
+        only_active = self.request.query_params.get("activeOnly")
+        if only_active in ("1", "true", "True"):
+            qs = qs.filter(quantity_remaining__gt=0)
+        return qs
+
+    def perform_create(self, serializer):
+        tenant_id = self.get_tenant_id()
+        if not tenant_id:
+            raise exceptions.ValidationError({"detail": "Active tenant ID is required."})
+        tenant = get_object_or_404(Tenant, id=tenant_id)
+        product_id = self.request.data.get("productId") or self.request.data.get("product_id")
+        product = get_object_or_404(Product, id=product_id, tenant=tenant)
+        qty_initial = int(self.request.data.get("quantityInitial", self.request.data.get("quantityRemaining", 0)) or 0)
+        qty_remaining = int(self.request.data.get("quantityRemaining", qty_initial) or 0)
+        serializer.save(
+            tenant=tenant,
+            product=product,
+            quantity_initial=qty_initial,
+            quantity_remaining=qty_remaining,
+        )
+
+    @action(detail=False, methods=["GET"], url_path="expiry-summary")
+    def expiry_summary(self, request):
+        tenant_id = self.get_tenant_id()
+        if not tenant_id:
+            return Response({"warningDays": 30, "expiredCount": 0, "expiringSoonCount": 0, "totalAffectedUnits": 0, "batches": []})
+        tenant = get_object_or_404(Tenant, id=tenant_id)
+        from .notifications import get_tenant_expiry_warning_days
+        warning_days = get_tenant_expiry_warning_days(tenant)
+        today = timezone.now().date()
+        cutoff = today + timedelta(days=warning_days)
+
+        batches = (
+            ProductBatch.objects.filter(
+                tenant=tenant,
+                quantity_remaining__gt=0,
+                expiry_date__lte=cutoff,
+            )
+            .select_related("product")
+            .order_by("expiry_date")
+        )
+        expired_count = batches.filter(expiry_date__lt=today).count()
+        expiring_soon_count = batches.filter(expiry_date__gte=today).count()
+        total_units = sum(b.quantity_remaining for b in batches)
+        serializer = self.get_serializer(batches, many=True)
+        return Response({
+            "warningDays": warning_days,
+            "expiredCount": expired_count,
+            "expiringSoonCount": expiring_soon_count,
+            "totalAffectedUnits": total_units,
+            "batches": serializer.data,
+        })
+
 
 

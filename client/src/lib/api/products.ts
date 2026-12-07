@@ -1,4 +1,4 @@
-import { Product, Category } from "../types";
+import { Product, Category, ProductBatch, ExpirySummary } from "../types";
 import { apiClient } from "./client";
 
 export const productsApi = {
@@ -49,8 +49,44 @@ export const productsApi = {
     await apiClient.delete(`/categories/${id}/`);
   },
 
-  async createProduct(productData: Partial<Product>): Promise<Product> {
+  async createProduct(productData: Partial<Product> & { expiryDate?: string; batchNumber?: string }): Promise<Product> {
     return await apiClient.post<Product>("/products/", productData);
+  },
+
+  async getProductBatches(productId?: string, activeOnly: boolean = false): Promise<ProductBatch[]> {
+    try {
+      const params = new URLSearchParams();
+      if (productId) params.set("productId", productId);
+      if (activeOnly) params.set("activeOnly", "true");
+      const qs = params.toString();
+      const data = await apiClient.get<ProductBatch[]>(`/batches/${qs ? `?${qs}` : ""}`);
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createBatch(data: {
+    productId: string;
+    expiryDate: string;
+    quantityInitial: number;
+    quantityRemaining?: number;
+    batchNumber?: string;
+    notes?: string;
+  }): Promise<ProductBatch> {
+    return await apiClient.post<ProductBatch>("/batches/", data);
+  },
+
+  async deleteBatch(batchId: string): Promise<void> {
+    await apiClient.delete(`/batches/${batchId}/`);
+  },
+
+  async getExpirySummary(): Promise<ExpirySummary> {
+    try {
+      return await apiClient.get<ExpirySummary>("/batches/expiry-summary/");
+    } catch {
+      return { warningDays: 30, expiredCount: 0, expiringSoonCount: 0, totalAffectedUnits: 0, batches: [] };
+    }
   },
 
   async updateProduct(id: string, updates: Partial<Product>): Promise<Product> {

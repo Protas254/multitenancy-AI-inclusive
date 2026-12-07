@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { apiClient } from "@/lib/api/client";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
@@ -66,7 +67,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
     billingPeriod: "monthly",
     description: "Ideal for growing retail stores, supermarkets, and boutiques requiring staff control & credit management.",
     features: [
-      "Up to 2 Branch Locations",
+      "1 Main Store Branch",
       "Up to 8 Staff Accounts (Manager PIN Protection)",
       "Core POS, Barcode Scanner & Digital Receipts",
       "Up to 5,000 Inventory SKUs",
@@ -81,7 +82,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
     maxStaff: 8,
     maxProducts: 5000,
     maxInvoicesPerMonth: 300,
-    maxBranches: 2,
+    maxBranches: 1,
     isPopular: true,
     isActive: true,
   },
@@ -114,7 +115,7 @@ const DEFAULT_PLANS: SaaSPlan[] = [
 ];
 
 export default function SettingsPage() {
-  const { currentTenant, updateSettings, allBranches } = useTenant();
+  const { currentTenant, updateSettings, allBranches, addBranch } = useTenant();
   const { currentRole, user } = useAuth();
   const { isProtectionEnabled, enableProtection, disableProtection, changePin } = useSecurity();
 
@@ -134,6 +135,7 @@ export default function SettingsPage() {
     taxRate: currentTenant.settings?.taxRate ?? 16,
     taxNumber: currentTenant.settings?.taxNumber || "",
     currency: currentTenant.settings?.currency || "KES",
+    expiryWarningDays: currentTenant.settings?.expiryWarningDays ?? 30,
   });
 
   // Sync state whenever currentTenant changes or finishes loading
@@ -152,6 +154,7 @@ export default function SettingsPage() {
         taxRate: currentTenant.settings?.taxRate ?? 16,
         taxNumber: currentTenant.settings?.taxNumber || "",
         currency: currentTenant.settings?.currency || "KES",
+        expiryWarningDays: currentTenant.settings?.expiryWarningDays ?? 30,
       });
     }
   }, [currentTenant]);
@@ -170,6 +173,37 @@ export default function SettingsPage() {
   const [plans, setPlans] = useState<SaaSPlan[]>(DEFAULT_PLANS);
   const [isSwitchingPlan, setIsSwitchingPlan] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  // Add Branch Modal State
+  const [isAddBranchOpen, setIsAddBranchOpen] = useState(false);
+  const [isAddingBranch, setIsAddingBranch] = useState(false);
+  const [newBranch, setNewBranch] = useState({ name: "", location: "", address: "", phone: "" });
+  const canAddBranch = currentTenant.plan === "enterprise" || currentTenant.plan === "trial";
+
+  const handleCreateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canAddBranch) {
+      toast.error("Adding branches is only available on the Enterprise plan.");
+      return;
+    }
+    if (!newBranch.name.trim()) return;
+    setIsAddingBranch(true);
+    try {
+      await addBranch({
+        name: newBranch.name.trim(),
+        location: newBranch.location.trim(),
+        address: newBranch.address.trim(),
+        phone: newBranch.phone.trim(),
+      });
+      setNewBranch({ name: "", location: "", address: "", phone: "" });
+      setIsAddBranchOpen(false);
+      toast.success("Branch added successfully!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add branch.");
+    } finally {
+      setIsAddingBranch(false);
+    }
+  };
 
   useEffect(() => {
     adminApi.getPlans().then((data) => {
@@ -273,6 +307,7 @@ export default function SettingsPage() {
         taxRate: Number(tax.taxRate),
         taxNumber: tax.taxNumber,
         currency: tax.currency,
+        expiryWarningDays: Math.max(1, Number(tax.expiryWarningDays) || 30),
       });
       setSaveMessage("Tax settings updated successfully!");
       setIsSaved(true);
@@ -537,16 +572,37 @@ export default function SettingsPage() {
         {/* TAB 3: Branches */}
         <TabsContent value="branches" className="space-y-4">
           <Card className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-sm font-bold">Store Branches</CardTitle>
                 <p className="text-xs text-slate-500">Manage multiple store locations and point-of-sale registers.</p>
               </div>
-              <Button size="sm" className="gap-1 text-xs font-bold">
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Branch</span>
-              </Button>
+              {canAddBranch ? (
+                <Button size="sm" onClick={() => setIsAddBranchOpen(true)} className="gap-1 text-xs font-bold">
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Branch</span>
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled
+                  title="Upgrade to Enterprise to add multiple branches"
+                  className="gap-1.5 text-xs font-bold text-slate-500"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Enterprise Only</span>
+                </Button>
+              )}
             </div>
+
+            {!canAddBranch && (
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between gap-2">
+                <span>
+                  Your current <strong>{currentTenant.plan}</strong> package includes 1 main branch. Upgrade to the <strong>Enterprise</strong> package to add and manage multiple branches.
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {allBranches.map((branch) => (
@@ -572,7 +628,7 @@ export default function SettingsPage() {
           <Card className="p-6">
             <CardTitle className="text-sm font-bold mb-4">Tax Configuration and Currency</CardTitle>
             <form onSubmit={handleSaveTax} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-700">Default Currency</label>
                   <Input value={tax.currency} onChange={(e) => setTax({ ...tax, currency: e.target.value })} required />
@@ -593,6 +649,18 @@ export default function SettingsPage() {
                     value={tax.taxNumber}
                     onChange={(e) => setTax({ ...tax, taxNumber: e.target.value })}
                   />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700">Expiry Reminder Window (Days)</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={tax.expiryWarningDays}
+                    onChange={(e) => setTax({ ...tax, expiryWarningDays: Number(e.target.value) })}
+                    required
+                  />
+                  <p className="text-[10px] text-slate-400">Warn before batches expire</p>
                 </div>
               </div>
 
@@ -657,9 +725,18 @@ export default function SettingsPage() {
               <div className="space-y-1.5">
                 <div className="flex justify-between text-slate-400">
                   <span>Active Branches</span>
-                  <span className="text-white font-bold">{allBranches.length || 1} / {currentTenant.plan === 'enterprise' ? 'Unlimited' : '3'}</span>
+                  <span className="text-white font-bold">
+                    {allBranches.length || 1} / {currentTenant.plan === 'enterprise' ? 'Unlimited' : currentTenant.plan === 'trial' ? '3' : '1'}
+                  </span>
                 </div>
-                <Progress value={Math.min(100, Math.round(((allBranches.length || 1) / 3) * 100))} max={100} indicatorClassName="bg-purple-500" />
+                <Progress
+                  value={Math.min(
+                    100,
+                    Math.round(((allBranches.length || 1) / (currentTenant.plan === 'enterprise' ? 10 : currentTenant.plan === 'trial' ? 3 : 1)) * 100)
+                  )}
+                  max={100}
+                  indicatorClassName="bg-purple-500"
+                />
               </div>
             </div>
           </Card>
@@ -715,6 +792,58 @@ export default function SettingsPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Add Branch Modal (Enterprise / Trial only) */}
+      <Dialog open={isAddBranchOpen} onOpenChange={setIsAddBranchOpen}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Add Store Branch</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateBranch} className="space-y-3 py-2">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Branch Name</label>
+              <Input
+                placeholder="e.g. Westlands Branch"
+                value={newBranch.name}
+                onChange={(e) => setNewBranch({ ...newBranch, name: e.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Location / City</label>
+              <Input
+                placeholder="e.g. Nairobi"
+                value={newBranch.location}
+                onChange={(e) => setNewBranch({ ...newBranch, location: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Street Address</label>
+              <Input
+                placeholder="e.g. Sarit Centre, 2nd Floor"
+                value={newBranch.address}
+                onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">Phone</label>
+              <Input
+                placeholder="e.g. +2547..."
+                value={newBranch.phone}
+                onChange={(e) => setNewBranch({ ...newBranch, phone: e.target.value })}
+              />
+            </div>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="outline" onClick={() => setIsAddBranchOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={isAddingBranch} className="font-bold">
+                Create Branch
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

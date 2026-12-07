@@ -8,6 +8,7 @@ from .views import (
     DailyReconciliationViewSet, CreditAccountViewSet, CreditPaymentViewSet,
     StockMovementViewSet, InvoiceViewSet, PurchaseViewSet,
     LoyaltyRewardViewSet, LoyaltyTransactionViewSet, SaaSPlanViewSet,
+    ProductBatchViewSet,
     login_view, register_view, current_user_view, monthly_reconciliation_report,
     admin_platform_stats, saas_plans_view, dashboard_stats_view,
     forgot_password_view, reset_password_view, inquiry_create_view
@@ -38,6 +39,7 @@ router.register(r"purchases", PurchaseViewSet, basename="purchase")
 router.register(r"loyalty-rewards", LoyaltyRewardViewSet, basename="loyalty-reward")
 router.register(r"loyalty-transactions", LoyaltyTransactionViewSet, basename="loyalty-transaction")
 router.register(r"plans-admin", SaaSPlanViewSet, basename="saas-plan-admin")
+router.register(r"batches", ProductBatchViewSet, basename="product-batch")
 
 urlpatterns = [
     path("health/", health_check, name="health_check"),

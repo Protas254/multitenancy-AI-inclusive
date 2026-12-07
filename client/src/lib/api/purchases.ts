@@ -30,8 +30,15 @@ export const purchasesApi = {
     return apiClient.post<Purchase>("/purchases/", data);
   },
 
-  async receiveStock(purchaseId: string, staffName: string = "Store Manager"): Promise<Purchase> {
-    return apiClient.post<Purchase>(`/purchases/${purchaseId}/receive/`, { staffName });
+  async receiveStock(
+    purchaseId: string,
+    staffName: string = "Store Manager",
+    batchDetails?: Record<string, { expiryDate?: string; batchNumber?: string }>
+  ): Promise<Purchase> {
+    return apiClient.post<Purchase>(`/purchases/${purchaseId}/receive/`, {
+      staffName,
+      ...(batchDetails ? { batchDetails } : {}),
+    });
   },
 
   async recordPayment(purchaseId: string, amount: number, note?: string): Promise<Purchase> {

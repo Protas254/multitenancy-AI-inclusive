@@ -10,7 +10,8 @@ import { StatusBadge } from "@/components/business/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, CheckCircle, Truck, Package, PlusCircle, Trash2, Banknote, X } from "lucide-react";
+import { Plus, CheckCircle, Truck, Package, PlusCircle, Trash2, Banknote, X, Printer } from "lucide-react";
+import { PriceTagPrintModal } from "@/components/business/PriceTagPrintModal";
 
 export default function PurchasesPage() {
   const { currentTenant } = useTenant();
@@ -26,6 +27,14 @@ export default function PurchasesPage() {
   const [items, setItems] = useState<{ productId: string; quantity: number; unitCost: number }[]>([]);
   const [amountPaid, setAmountPaid] = useState<number>(0);
   const [notes, setNotes] = useState("");
+
+  // Receive Stock with optional expiry dates modal state
+  const [receiveTarget, setReceiveTarget] = useState<Purchase | null>(null);
+  const [receiveBatchDetails, setReceiveBatchDetails] = useState<Record<string, { expiryDate: string; batchNumber: string }>>({});
+  const [isReceiving, setIsReceiving] = useState(false);
+
+  // Price Tag Print Modal
+  const [tagPrintProducts, setTagPrintProducts] = useState<Product[] | null>(null);
 
   // Record Payment modal state
   const [paymentTarget, setPaymentTarget] = useState<Purchase | null>(null);
@@ -58,9 +67,43 @@ export default function PurchasesPage() {
     loadData();
   }, [currentTenant.id]);
 
-  const handleReceiveStock = async (purchaseId: string) => {
-    await purchasesApi.receiveStock(purchaseId, "John Kamau");
-    loadData();
+  const openReceiveModal = (po: Purchase) => {
+    setReceiveTarget(po);
+    setReceiveBatchDetails({});
+  };
+
+  const handleConfirmReceiveStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!receiveTarget) return;
+    setIsReceiving(true);
+    try {
+      const cleaned: Record<string, { expiryDate?: string; batchNumber?: string }> = {};
+      Object.entries(receiveBatchDetails).forEach(([key, val]) => {
+        if (val.expiryDate) {
+          cleaned[key] = {
+            expiryDate: val.expiryDate,
+            batchNumber: val.batchNumber || undefined,
+          };
+        }
+      });
+      await purchasesApi.receiveStock(
+        receiveTarget.id,
+        "John Kamau",
+        Object.keys(cleaned).length > 0 ? cleaned : undefined
+      );
+      setReceiveTarget(null);
+      await loadData();
+    } finally {
+      setIsReceiving(false);
+    }
+  };
+
+  const handlePrintPoTags = (po: Purchase) => {
+    const productIds = new Set((po.items || []).map((it: any) => it.productId).filter(Boolean));
+    const matched = products.filter((p) => productIds.has(p.id));
+    if (matched.length > 0) {
+      setTagPrintProducts(matched);
+    }
   };
 
   const openPaymentModal = (po: Purchase) => {
@@ -198,11 +241,23 @@ export default function PurchasesPage() {
           {po.status === "pending" && (
             <Button
               size="sm"
-              onClick={() => handleReceiveStock(po.id)}
+              onClick={() => openReceiveModal(po)}
               className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 font-bold"
             >
               <CheckCircle className="h-3.5 w-3.5" />
               <span>Receive Stock</span>
+            </Button>
+          )}
+          {po.status === "received" && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handlePrintPoTags(po)}
+              className="h-7 text-xs gap-1"
+              title="Print Price Tags for Received Items"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>Tags</span>
             </Button>
           )}
           {po.balance > 0 && (
@@ -486,6 +541,84 @@ export default function PurchasesPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Receive Stock Modal (Optional Expiry Dates) */}
+      {receiveTarget && (
+        <Dialog open={Boolean(receiveTarget)} onOpenChange={(open) => !open && setReceiveTarget(null)}>
+          <DialogContent className="sm:max-w-[540px]">
+            <DialogHeader>
+              <DialogTitle>Receive Stock — {receiveTarget.purchaseNumber}</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleConfirmReceiveStock} className="space-y-4 py-2">
+              <p className="text-xs text-slate-500">
+                Optionally enter expiry dates & batch numbers for perishable items below. Leave blank for non-expiring goods.
+              </p>
+              <div className="max-h-[280px] overflow-y-auto space-y-2 pr-1">
+                {(receiveTarget.items || []).map((item: any) => {
+                  const key = item.id || item.productId;
+                  const meta = receiveBatchDetails[key] || { expiryDate: "", batchNumber: "" };
+                  return (
+                    <div key={key} className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-slate-900">{item.productName}</span>
+                        <span className="font-mono font-bold text-slate-700">
+                          {item.quantityOrdered || item.quantity} units
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[11px] font-medium text-slate-600">Expiry Date (Optional)</label>
+                          <Input
+                            type="date"
+                            value={meta.expiryDate}
+                            onChange={(e) =>
+                              setReceiveBatchDetails((prev) => ({
+                                ...prev,
+                                [key]: { ...meta, expiryDate: e.target.value },
+                              }))
+                            }
+                            className="h-8 text-xs bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-medium text-slate-600">Batch # (Optional)</label>
+                          <Input
+                            placeholder="Auto-generated"
+                            value={meta.batchNumber}
+                            onChange={(e) =>
+                              setReceiveBatchDetails((prev) => ({
+                                ...prev,
+                                [key]: { ...meta, batchNumber: e.target.value },
+                              }))
+                            }
+                            className="h-8 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <DialogFooter className="pt-2">
+                <Button type="button" variant="outline" onClick={() => setReceiveTarget(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" isLoading={isReceiving} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
+                  Confirm & Receive Stock
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Printable Price Tags Modal */}
+      <PriceTagPrintModal
+        isOpen={Boolean(tagPrintProducts)}
+        onClose={() => setTagPrintProducts(null)}
+        products={tagPrintProducts || []}
+        tenant={currentTenant}
+      />
     </div>
   );
 }

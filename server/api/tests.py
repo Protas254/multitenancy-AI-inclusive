@@ -279,3 +279,104 @@ class TenantApprovalFlowTestCase(TestCase):
         from api.models import Inquiry
         self.assertTrue(Inquiry.objects.filter(email="kiprono@eldoretchemists.co.ke").exists())
 
+
+class ProductBatchExpiryTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from django.utils import timezone
+        import datetime
+        from api.models import Tenant, User, Membership, Product, ProductBatch
+
+        self.client = APIClient()
+        self.tenant = Tenant.objects.create(
+            name="FreshMart",
+            status="active",
+            is_active=True,
+            raw_settings={"expiryWarningDays": 14},
+        )
+        self.user = User.objects.create_user(
+            username="freshowner",
+            email="owner@freshmart.test",
+            password="Password123!",
+        )
+        Membership.objects.create(user=self.user, tenant=self.tenant, role="owner")
+        self.client.force_authenticate(user=self.user)
+        self.client.credentials(HTTP_X_TENANT_ID=self.tenant.id)
+
+        today = timezone.now().date()
+        self.soon_date = today + datetime.timedelta(days=5)
+        self.later_date = today + datetime.timedelta(days=60)
+
+        self.milk = Product.objects.create(
+            tenant=self.tenant,
+            name="Fresh Milk 500ml",
+            selling_price=70,
+            current_stock=15,
+        )
+        self.batch_soon = ProductBatch.objects.create(
+            tenant=self.tenant,
+            product=self.milk,
+            batch_number="BAT-SOON",
+            expiry_date=self.soon_date,
+            quantity_initial=5,
+            quantity_remaining=5,
+        )
+        self.batch_later = ProductBatch.objects.create(
+            tenant=self.tenant,
+            product=self.milk,
+            batch_number="BAT-LATER",
+            expiry_date=self.later_date,
+            quantity_initial=10,
+            quantity_remaining=10,
+        )
+
+    def test_fefo_deduction_and_expiry_summary_clears_when_sold(self):
+        # 1. Before sale, expiry summary flags only BAT-SOON
+        res = self.client.get("/api/v1/batches/expiry-summary/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["expiringSoonCount"], 1)
+        self.assertEqual(res.data["totalAffectedUnits"], 5)
+
+        # 2. Trigger notifications and ensure deduplication
+        from api.notifications import trigger_expiry_notifications
+        from api.models import Notification
+        created_first = trigger_expiry_notifications(self.tenant)
+        self.assertEqual(len(created_first), 1)
+        created_second = trigger_expiry_notifications(self.tenant)
+        self.assertEqual(len(created_second), 0)
+        self.assertEqual(Notification.objects.filter(tenant=self.tenant, type="expiry").count(), 1)
+
+        # 3. Sell 7 units: should deplete BAT-SOON (5) and take 2 from BAT-LATER (leaving 8)
+        sale_res = self.client.post(
+            "/api/v1/sales/",
+            {
+                "items": [
+                    {
+                        "productId": self.milk.id,
+                        "productName": self.milk.name,
+                        "quantity": 7,
+                        "unitPrice": 70,
+                    }
+                ],
+                "totalAmount": 490,
+                "paidAmount": 490,
+                "paymentMethod": "cash",
+            },
+            format="json",
+        )
+        self.assertEqual(sale_res.status_code, 201)
+
+        self.batch_soon.refresh_from_db()
+        self.batch_later.refresh_from_db()
+        self.milk.refresh_from_db()
+        self.assertEqual(self.batch_soon.quantity_remaining, 0)
+        self.assertEqual(self.batch_later.quantity_remaining, 8)
+        self.assertEqual(self.milk.current_stock, 8)
+
+        # 4. Expiry summary should now be clear because expiring batch is sold out
+        res_after = self.client.get("/api/v1/batches/expiry-summary/")
+        self.assertEqual(res_after.status_code, 200)
+        self.assertEqual(res_after.data["expiringSoonCount"], 0)
+        self.assertEqual(res_after.data["totalAffectedUnits"], 0)
+
+

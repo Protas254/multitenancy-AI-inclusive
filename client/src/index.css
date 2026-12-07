@@ -302,11 +302,14 @@
   #printable-receipt,
   #printable-receipt *,
   #printable-invoice,
-  #printable-invoice * {
-    visibility: visible;
+  #printable-invoice *,
+  #price-tag-print-portal,
+  #price-tag-print-portal * {
+    visibility: visible !important;
   }
   #printable-receipt,
-  #printable-invoice {
+  #printable-invoice,
+  #price-tag-print-portal {
     position: absolute;
     left: 0;
     top: 0;

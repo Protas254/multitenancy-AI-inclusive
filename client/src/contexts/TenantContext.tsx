@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { Tenant, Branch, TenantSettings } from "../lib/types";
 import { tenantsApi } from "../lib/api/tenants";
+import { useAuth } from "./AuthContext";
 
 interface TenantContextType {
   tenants: Tenant[];
@@ -47,6 +48,7 @@ const DEFAULT_EMPTY_TENANT: Tenant = {
 };
 
 export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [currentTenantId, setCurrentTenantId] = useState<string>(() => {
@@ -88,9 +90,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const savedBranchId = localStorage.getItem("active_branch_id");
       if (savedBranchId) setCurrentBranchId(savedBranchId);
 
-      refreshTenants();
+      if (user?.id) {
+        refreshTenants();
+      } else {
+        setTenants([]);
+        setIsLoading(false);
+      }
     }
-  }, []);
+  }, [user?.id]);
 
   const currentTenant = tenants.find((t) => t.id === currentTenantId) || tenants[0] || DEFAULT_EMPTY_TENANT;
   const allBranches = currentTenant.branches || [];

@@ -15,6 +15,7 @@ import {
   Lock,
   Eye,
   KeyRound,
+  Clock,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -27,6 +28,9 @@ import {
 } from "recharts";
 import { formatKES } from "@/lib/utils";
 import { apiClient } from "@/lib/api/client";
+import { productsApi } from "@/lib/api/products";
+import { ExpirySummary } from "@/lib/types";
+import { InsightBanner } from "@/components/business/InsightBanner";
 import { useSecurity } from "@/contexts/SecurityContext";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
 
@@ -52,6 +56,7 @@ export default function DashboardPage() {
   const { isProtectionEnabled, isUnlocked, lock } = useSecurity();
   const [chartPeriod, setChartPeriod] = useState<"7d" | "30d" | "3m">("7d");
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [expirySummary, setExpirySummary] = useState<ExpirySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [revealedByPin, setRevealedByPin] = useState(false);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
@@ -64,9 +69,13 @@ export default function DashboardPage() {
     async function loadStats() {
       try {
         setLoading(true);
-        const data = await apiClient.get<DashboardStats>("/dashboard/stats/");
-        if (isMounted && data) {
-          setStats(data);
+        const [data, exp] = await Promise.all([
+          apiClient.get<DashboardStats>("/dashboard/stats/"),
+          productsApi.getExpirySummary(),
+        ]);
+        if (isMounted) {
+          if (data) setStats(data);
+          setExpirySummary(exp);
         }
       } catch (err) {
         console.error("Failed to load dashboard stats:", err);
@@ -142,6 +151,23 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {expirySummary && (expirySummary.expiredCount > 0 || expirySummary.expiringSoonCount > 0) && (
+        <InsightBanner
+          insights={[
+            {
+              type: expirySummary.expiredCount > 0 ? "alert" : "warning",
+              title:
+                expirySummary.expiredCount > 0
+                  ? `Expiry Alert: ${expirySummary.expiredCount} expired & ${expirySummary.expiringSoonCount} expiring soon`
+                  : `Expiry Reminder: ${expirySummary.expiringSoonCount} batch(es) expiring within ${expirySummary.warningDays} days`,
+              description: `${expirySummary.totalAffectedUnits} unit(s) still in stock need attention before expiry.`,
+              linkText: "View Expiring Stock",
+              linkUrl: "/inventory",
+            },
+          ]}
+        />
+      )}
 
       {loading && !stats ? (
         <div className="flex items-center justify-center py-12">

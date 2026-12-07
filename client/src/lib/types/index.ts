@@ -65,6 +65,7 @@ export interface TenantSettings {
   receiptFooter?: string;
   loyaltyPointsPer100Kes: number;
   lowStockThresholdDefault: number;
+  expiryWarningDays?: number;
 }
 
 export interface Tenant {
@@ -134,8 +135,36 @@ export interface Product {
   supplierName?: string;
   image?: string;
   isActive: boolean;
+  nearestExpiryDate?: string | null;
+  expiringUnitsCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductBatch {
+  id: string;
+  tenantId: string;
+  productId: string;
+  productName: string;
+  productSku?: string;
+  purchaseId?: string | null;
+  batchNumber: string;
+  expiryDate: string;
+  quantityInitial: number;
+  quantityRemaining: number;
+  daysUntilExpiry: number;
+  status: "expired" | "expiring_soon" | "ok" | "depleted";
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpirySummary {
+  warningDays: number;
+  expiredCount: number;
+  expiringSoonCount: number;
+  totalAffectedUnits: number;
+  batches: ProductBatch[];
 }
 
 export type StockMovementType = "purchase" | "sale" | "adjustment_increase" | "adjustment_decrease" | "transfer";
@@ -161,6 +190,9 @@ export interface StockAdjustmentRequest {
   quantity: number;
   reason: string;
   notes?: string;
+  expiryDate?: string;
+  batchNumber?: string;
+  batchId?: string;
 }
 
 // ==========================================

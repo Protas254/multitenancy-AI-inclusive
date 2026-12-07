@@ -5,7 +5,7 @@ from .models import (
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
-    LoyaltyTransaction, SaaSPlan, Inquiry
+    LoyaltyTransaction, SaaSPlan, Inquiry, ProductBatch
 )
 
 
@@ -87,6 +87,7 @@ class TenantSerializer(serializers.ModelSerializer):
             "receiptFooter": getattr(obj, "receipt_footer", "") or "",
             "loyaltyPointsPer100Kes": 1,
             "lowStockThresholdDefault": 5,
+            "expiryWarningDays": 30,
         }
         raw = getattr(obj, "raw_settings", None)
         if raw and isinstance(raw, dict):
@@ -190,6 +191,8 @@ class ProductSerializer(serializers.ModelSerializer):
     currentStock = serializers.IntegerField(source="current_stock", required=False, default=0)
     minStockLevel = serializers.IntegerField(source="min_stock_level", required=False, default=5)
     isActive = serializers.BooleanField(source="is_active", default=True, required=False)
+    nearestExpiryDate = serializers.SerializerMethodField()
+    expiringUnitsCount = serializers.SerializerMethodField()
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
 
@@ -198,7 +201,8 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
             "id", "tenantId", "name", "sku", "barcode", "categoryId", "categoryName",
             "supplierId", "supplierName", "buyingPrice", "sellingPrice", "currentStock",
-            "minStockLevel", "isActive", "description", "createdAt", "updatedAt"
+            "minStockLevel", "isActive", "description", "nearestExpiryDate",
+            "expiringUnitsCount", "createdAt", "updatedAt"
         ]
 
     def get_categoryName(self, obj):
@@ -206,6 +210,71 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def get_supplierName(self, obj):
         return obj.supplier.name if obj.supplier else None
+
+    def get_nearestExpiryDate(self, obj):
+        batch = obj.batches.filter(quantity_remaining__gt=0).order_by("expiry_date").first()
+        return batch.expiry_date.isoformat() if batch else None
+
+    def get_expiringUnitsCount(self, obj):
+        from django.utils import timezone
+        import datetime
+        warning_days = 30
+        if obj.tenant and isinstance(obj.tenant.raw_settings, dict):
+            try:
+                warning_days = int(obj.tenant.raw_settings.get("expiryWarningDays", 30) or 30)
+            except (TypeError, ValueError):
+                warning_days = 30
+        cutoff = timezone.now().date() + datetime.timedelta(days=warning_days)
+        total = obj.batches.filter(
+            quantity_remaining__gt=0,
+            expiry_date__lte=cutoff
+        ).aggregate(total=models.Sum("quantity_remaining"))["total"]
+        return int(total or 0)
+
+
+class ProductBatchSerializer(serializers.ModelSerializer):
+    tenantId = serializers.CharField(source="tenant_id", read_only=True)
+    productId = serializers.CharField(source="product_id", required=False)
+    productName = serializers.CharField(source="product.name", read_only=True)
+    productSku = serializers.CharField(source="product.sku", read_only=True)
+    purchaseId = serializers.CharField(source="purchase_id", required=False, allow_null=True)
+    batchNumber = serializers.CharField(source="batch_number", required=False, allow_blank=True)
+    expiryDate = serializers.DateField(source="expiry_date")
+    quantityInitial = serializers.IntegerField(source="quantity_initial", required=False, default=0)
+    quantityRemaining = serializers.IntegerField(source="quantity_remaining", required=False, default=0)
+    daysUntilExpiry = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
+
+    class Meta:
+        model = ProductBatch
+        fields = [
+            "id", "tenantId", "productId", "productName", "productSku", "purchaseId",
+            "batchNumber", "expiryDate", "quantityInitial", "quantityRemaining",
+            "daysUntilExpiry", "status", "notes", "createdAt", "updatedAt"
+        ]
+        read_only_fields = ["id", "tenantId", "createdAt", "updatedAt"]
+
+    def get_daysUntilExpiry(self, obj):
+        from django.utils import timezone
+        return (obj.expiry_date - timezone.now().date()).days
+
+    def get_status(self, obj):
+        if obj.quantity_remaining <= 0:
+            return "depleted"
+        days = self.get_daysUntilExpiry(obj)
+        if days < 0:
+            return "expired"
+        warning_days = 30
+        if obj.tenant and isinstance(obj.tenant.raw_settings, dict):
+            try:
+                warning_days = int(obj.tenant.raw_settings.get("expiryWarningDays", 30) or 30)
+            except (TypeError, ValueError):
+                warning_days = 30
+        if days <= warning_days:
+            return "expiring_soon"
+        return "ok"
 
 class CustomerSerializer(serializers.ModelSerializer):
     tenantId = serializers.CharField(source="tenant_id", read_only=True)

@@ -713,3 +713,37 @@ class Inquiry(models.Model):
     def __str__(self):
         return f"{self.name} - {self.business_name or self.email} ({self.inquiry_type})"
 
+
+def gen_batch_id():
+    return f"bat-{uuid.uuid4().hex[:10]}"
+
+
+class ProductBatch(models.Model):
+    """
+    Optional batch/lot record for tracking expiry dates on perishable inventory.
+    Products without expiry tracking do not need any ProductBatch rows.
+    """
+    id = models.CharField(max_length=64, primary_key=True, default=gen_batch_id)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="product_batches")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="batches")
+    purchase = models.ForeignKey(Purchase, on_delete=models.SET_NULL, null=True, blank=True, related_name="batches")
+    batch_number = models.CharField(max_length=100, blank=True)
+    expiry_date = models.DateField()
+    quantity_initial = models.IntegerField(default=0)
+    quantity_remaining = models.IntegerField(default=0)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["expiry_date", "created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.batch_number:
+            self.batch_number = f"BAT-{self.expiry_date.strftime('%y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.product.name} [{self.batch_number}] exp {self.expiry_date} ({self.quantity_remaining} left)"
+
+

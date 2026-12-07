@@ -13,9 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { Plus, Eye, Edit2, Package, Tag, AlertTriangle, Boxes, Settings2, Trash2, Check, X, Pencil, Lock, KeyRound, Upload } from "lucide-react";
+import { Plus, Eye, Edit2, Package, Tag, AlertTriangle, Boxes, Settings2, Trash2, Check, X, Pencil, Lock, KeyRound, Upload, Printer, Clock } from "lucide-react";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
 import { BulkProductUploadModal } from "@/components/business/BulkProductUploadModal";
+import { PriceTagPrintModal } from "@/components/business/PriceTagPrintModal";
 
 export default function ProductsPage() {
   const router = useRouter();
@@ -27,6 +28,10 @@ export default function ProductsPage() {
 
   // Bulk Upload Modal State
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+
+  // Price Tag Print Modal State
+  const [tagPrintProducts, setTagPrintProducts] = useState<Product[] | null>(null);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
 
   // Add Product Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -43,6 +48,8 @@ export default function ProductsPage() {
     buyingPrice: 0,
     currentStock: 1,
     sellingPrice: 0,
+    expiryDate: "",
+    batchNumber: "",
   });
 
   const loadData = async () => {
@@ -109,6 +116,7 @@ export default function ProductsPage() {
         currentStock: Number(newProduct.currentStock) || 0,
         sellingPrice: Number(newProduct.sellingPrice) || 0,
         isActive: true,
+        ...(newProduct.expiryDate ? { expiryDate: newProduct.expiryDate, batchNumber: newProduct.batchNumber || undefined } : {}),
       } as any);
 
       setProducts((prev) => [created, ...prev]);
@@ -118,6 +126,8 @@ export default function ProductsPage() {
         buyingPrice: 0,
         currentStock: 1,
         sellingPrice: 0,
+        expiryDate: "",
+        batchNumber: "",
       });
     } finally {
       setIsSubmitting(false);
@@ -132,7 +142,31 @@ export default function ProductsPage() {
   // Wholesale cost prices protected by Owner Security PIN
   const canViewWholesale = !isProtectionEnabled || isUnlocked || revealedWholesaleByPin;
 
+  const toggleSelectProduct = (id: string) => {
+    setSelectedProductIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const columns: Column<Product>[] = [
+    {
+      header: "",
+      className: "w-9",
+      cell: (p) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={selectedProductIds.has(p.id)}
+            onChange={() => toggleSelectProduct(p.id)}
+            aria-label={`Select ${p.name} for price tags`}
+            className="rounded border-slate-300 cursor-pointer"
+          />
+        </div>
+      ),
+    },
     {
       header: "Product and SKU",
       accessorKey: "name",
@@ -193,19 +227,27 @@ export default function ProductsPage() {
         const isOut = p.currentStock <= 0;
 
         return (
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`font-mono text-xs font-bold px-2 py-0.5 rounded-full ${
-                isOut
-                  ? "bg-red-100 text-red-700"
-                  : isLow
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-slate-100 text-slate-700"
-              }`}
-            >
-              {p.currentStock} units
-            </span>
-            {isLow && !isOut && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`font-mono text-xs font-bold px-2 py-0.5 rounded-full ${
+                  isOut
+                    ? "bg-red-100 text-red-700"
+                    : isLow
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {p.currentStock} units
+              </span>
+              {isLow && !isOut && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />}
+            </div>
+            {(p.expiringUnitsCount ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded w-fit">
+                <Clock className="h-2.5 w-2.5" />
+                {p.expiringUnitsCount} exp. soon ({p.nearestExpiryDate})
+              </span>
+            )}
           </div>
         );
       },
@@ -220,6 +262,15 @@ export default function ProductsPage() {
       className: "text-right",
       cell: (p) => (
         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 w-7 p-0"
+            title="Print Price Tag"
+            onClick={() => setTagPrintProducts([p])}
+          >
+            <Printer className="h-3.5 w-3.5 text-slate-600" />
+          </Button>
           <Link href={`/products/${p.id}`}>
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" title="View 360 Details">
               <Eye className="h-3.5 w-3.5 text-slate-600" />
@@ -232,6 +283,7 @@ export default function ProductsPage() {
 
   const filterTabs = [
     { label: "All Catalog", value: "all", filterFn: () => true },
+    { label: "Expiring Soon", value: "expiring", filterFn: (p: Product) => (p.expiringUnitsCount ?? 0) > 0 },
     { label: "Low Stock Alert", value: "low", filterFn: (p: Product) => p.currentStock <= p.minStockLevel && p.currentStock > 0 },
     { label: "Out of Stock", value: "out", filterFn: (p: Product) => p.currentStock <= 0 },
   ];
@@ -259,6 +311,23 @@ export default function ProductsPage() {
               <span>Unlock Wholesale Costs</span>
             </Button>
           )}
+          <Button
+            onClick={() => {
+              const selected = products.filter((p) => selectedProductIds.has(p.id));
+              setTagPrintProducts(selected.length > 0 ? selected : products.slice(0, 20));
+            }}
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs font-bold"
+            disabled={products.length === 0}
+          >
+            <Printer className="h-4 w-4" />
+            <span>
+              {selectedProductIds.size > 0
+                ? `Print Tags (${selectedProductIds.size})`
+                : "Print Price Tags"}
+            </span>
+          </Button>
           <Button
             onClick={() => setIsCatModalOpen(true)}
             variant="outline"
@@ -448,6 +517,25 @@ export default function ProductsPage() {
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Expiry Date (Optional)</label>
+                <Input
+                  type="date"
+                  value={newProduct.expiryDate}
+                  onChange={(e) => setNewProduct({ ...newProduct, expiryDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Batch # (Optional)</label>
+                <Input
+                  placeholder="Auto-generated"
+                  value={newProduct.batchNumber}
+                  onChange={(e) => setNewProduct({ ...newProduct, batchNumber: e.target.value })}
+                />
+              </div>
+            </div>
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
                 Cancel
@@ -475,6 +563,14 @@ export default function ProductsPage() {
         onClose={() => setIsBulkUploadOpen(false)}
         tenantId={currentTenant.id}
         onSuccess={loadData}
+      />
+
+      {/* Printable Price Tags Modal */}
+      <PriceTagPrintModal
+        isOpen={Boolean(tagPrintProducts)}
+        onClose={() => setTagPrintProducts(null)}
+        products={tagPrintProducts || []}
+        tenant={currentTenant}
       />
     </div>
   );

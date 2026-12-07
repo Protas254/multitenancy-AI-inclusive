@@ -13,6 +13,9 @@ export const inventoryApi = {
       quantity: req.quantity,
       reason: req.reason,
       notes: req.notes,
+      expiryDate: req.expiryDate,
+      batchNumber: req.batchNumber,
+      batchId: req.batchId,
       staffName,
       tenantId,
     });

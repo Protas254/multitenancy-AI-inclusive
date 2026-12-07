@@ -2,7 +2,7 @@ import datetime
 from django.utils import timezone
 from django.db.models import Sum
 from .models import (
-    Tenant, Product, Customer, StaffMember, Target, Notification,
+    Tenant, Product, ProductBatch, Customer, StaffMember, Target, Notification,
     DailyReconciliation, CreditAccount, Sale
 )
 from .emails import (
@@ -350,6 +350,92 @@ def trigger_daily_reconciliation_signoff(reconciliation):
     return notif
 
 
+def get_tenant_expiry_warning_days(tenant):
+    """Return configured expiry warning lead days for a tenant (defaults to 30)."""
+    if tenant and isinstance(tenant.raw_settings, dict):
+        try:
+            days = int(tenant.raw_settings.get("expiryWarningDays", 30) or 30)
+            return max(1, days)
+        except (TypeError, ValueError):
+            pass
+    return 30
+
+
+def trigger_expiry_notifications(tenant):
+    """
+    Create notifications for batches that still have stock remaining and are
+    expired or within the tenant's configured expiry warning window.
+    """
+    if not tenant:
+        return []
+
+    today = timezone.now().date()
+    warning_days = get_tenant_expiry_warning_days(tenant)
+    cutoff = today + datetime.timedelta(days=warning_days)
+
+    batches = (
+        ProductBatch.objects.filter(
+            tenant=tenant,
+            quantity_remaining__gt=0,
+            expiry_date__lte=cutoff,
+        )
+        .select_related("product")
+        .order_by("expiry_date")
+    )
+
+    created = []
+    for batch in batches:
+        days_left = (batch.expiry_date - today).days
+        product_name = batch.product.name if batch.product else "Product"
+        batch_tag = batch.batch_number
+
+        # Avoid duplicate unread/same-day notifications for the same batch
+        exists = Notification.objects.filter(
+            tenant=tenant,
+            type="expiry",
+            message__icontains=batch_tag,
+            created_at__date=today,
+        ).exists() or Notification.objects.filter(
+            tenant=tenant,
+            type="expiry",
+            message__icontains=batch_tag,
+            is_read=False,
+        ).exists()
+
+        if exists:
+            continue
+
+        if days_left < 0:
+            title = f"🚨 Expired Stock: {product_name}"
+            msg = (
+                f"{product_name} (Batch {batch_tag}) expired {abs(days_left)} day(s) ago "
+                f"on {batch.expiry_date.isoformat()} with {batch.quantity_remaining} unit(s) remaining."
+            )
+        elif days_left == 0:
+            title = f"🚨 Expires Today: {product_name}"
+            msg = (
+                f"{product_name} (Batch {batch_tag}) expires today ({batch.expiry_date.isoformat()}) "
+                f"with {batch.quantity_remaining} unit(s) remaining."
+            )
+        else:
+            title = f"⏳ Expiring Soon: {product_name}"
+            msg = (
+                f"{product_name} (Batch {batch_tag}) expires in {days_left} day(s) "
+                f"on {batch.expiry_date.isoformat()} ({batch.quantity_remaining} unit(s) remaining)."
+            )
+
+        notif = Notification.objects.create(
+            tenant=tenant,
+            type="expiry",
+            title=title,
+            message=msg,
+            is_read=False,
+        )
+        created.append(notif)
+
+    return created
+
+
 # ==============================================================================
 # 3. COMPREHENSIVE RUNNER (Called on schedule, API polling, or checkout)
 # ==============================================================================
@@ -368,6 +454,9 @@ def run_all_background_checks(tenant):
         n = trigger_low_stock_notification(prod)
         if n:
             created_notifications.append(n)
+
+    # 1b. Product batch expiry checks
+    created_notifications.extend(trigger_expiry_notifications(tenant))
 
     # 2. Customer credit checks
     for cust in Customer.objects.filter(tenant=tenant):
