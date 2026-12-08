@@ -123,32 +123,6 @@ export const DailyReconciliationCard: React.FC = () => {
               Input today's counted cash and M-Pesa statement &mdash; the system calculates the totals and differences automatically.
             </p>
           </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-3">
-            {/* Confirm and Close Day / Update Record */}
-            <Button
-              size="default"
-              onClick={handleSave}
-              isLoading={isSubmitting}
-              className="gap-2 text-xs font-semibold bg-[#1e293b] hover:bg-[#0f172a] text-white shadow-sm rounded-xl px-5 h-10 transition-colors"
-            >
-              <span>{hasSavedToday ? "Update Record" : "Confirm and Close Day"}</span>
-              <Save className="h-4 w-4" />
-            </Button>
-
-            {/* Reports → */}
-            <Link href="/reports/closing">
-              <Button
-                variant="outline"
-                size="default"
-                className="gap-2 text-xs font-semibold bg-white border-slate-200 text-slate-800 hover:bg-slate-50 shadow-xs rounded-xl px-5 h-10 transition-colors"
-              >
-                <span>Reports</span>
-                <ArrowRight className="h-4 w-4 text-slate-500" />
-              </Button>
-            </Link>
-          </div>
         </div>
       </CardHeader>
 
@@ -274,6 +248,30 @@ export const DailyReconciliationCard: React.FC = () => {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Action Buttons below summary cards */}
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+            <Button
+              size="default"
+              onClick={handleSave}
+              isLoading={isSubmitting}
+              className="gap-2 text-xs font-semibold bg-[#1e293b] hover:bg-[#0f172a] text-white shadow-sm rounded-xl px-5 h-10 transition-colors"
+            >
+              <span>{hasSavedToday ? "Update Record" : "Confirm and Close Day"}</span>
+              <Save className="h-4 w-4" />
+            </Button>
+
+            <Link href="/reports/closing">
+              <Button
+                variant="outline"
+                size="default"
+                className="gap-2 text-xs font-semibold bg-white border-slate-200 text-slate-800 hover:bg-slate-50 shadow-xs rounded-xl px-5 h-10 transition-colors"
+              >
+                <span>Reports</span>
+                <ArrowRight className="h-4 w-4 text-slate-500" />
+              </Button>
+            </Link>
           </div>
         </div>
       </CardContent>

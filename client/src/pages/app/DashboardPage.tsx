@@ -246,23 +246,8 @@ export default function DashboardPage() {
             />
           </div>
 
-          {/* Daily Multi-Business Reconciliations (Only visible if authorized) */}
-          {canViewFinancials ? (
-            <DailyReconciliationCard />
-          ) : (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 flex items-center justify-between gap-3">
-              <h4 className="text-sm font-bold text-slate-900">Daily Reconciliation</h4>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsPinModalOpen(true)}
-                className="text-xs font-bold gap-1.5 bg-white border-blue-200 text-blue-700 shrink-0"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>Manager Reveal</span>
-              </Button>
-            </div>
-          )}
+          {/* Daily Verification & Cash Drawer Reconciliation (Always open) */}
+          <DailyReconciliationCard />
 
           {/* Manager PIN Modal */}
           <ManagerPasscodeModal
