@@ -13,10 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { Plus, Eye, Edit2, Package, Tag, AlertTriangle, Boxes, Settings2, Trash2, Check, X, Pencil, Lock, KeyRound, Upload, Printer, Clock } from "lucide-react";
+import { Plus, Eye, Edit2, Package, Tag, AlertTriangle, Boxes, Settings2, Trash2, Check, X, Pencil, Lock, KeyRound, Upload, Printer, Clock, ScanLine } from "lucide-react";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
 import { BulkProductUploadModal } from "@/components/business/BulkProductUploadModal";
 import { PriceTagPrintModal } from "@/components/business/PriceTagPrintModal";
+import { ContinuousBarcodeScanner } from "@/components/business/ContinuousBarcodeScanner";
 
 export default function ProductsPage() {
   const router = useRouter();
@@ -43,8 +44,10 @@ export default function ProductsPage() {
   const [isSavingCat, setIsSavingCat] = useState(false);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatName, setEditingCatName] = useState("");
+  const [isBarcodeScanOpen, setIsBarcodeScanOpen] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
+    barcode: "",
     buyingPrice: 0,
     currentStock: 1,
     sellingPrice: 0,
@@ -112,6 +115,7 @@ export default function ProductsPage() {
       const created = await productsApi.createProduct({
         tenantId: currentTenant.id,
         name: newProduct.name.trim(),
+        ...(newProduct.barcode.trim() ? { barcode: newProduct.barcode.trim() } : {}),
         buyingPrice: Number(newProduct.buyingPrice) || 0,
         currentStock: Number(newProduct.currentStock) || 0,
         sellingPrice: Number(newProduct.sellingPrice) || 0,
@@ -121,8 +125,10 @@ export default function ProductsPage() {
 
       setProducts((prev) => [created, ...prev]);
       setIsAddModalOpen(false);
+      setIsBarcodeScanOpen(false);
       setNewProduct({
         name: "",
+        barcode: "",
         buyingPrice: 0,
         currentStock: 1,
         sellingPrice: 0,
@@ -476,6 +482,41 @@ export default function ProductsPage() {
                 required
                 autoFocus
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">Barcode (Optional)</label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Scan or type barcode"
+                  value={newProduct.barcode}
+                  onChange={(e) => setNewProduct({ ...newProduct, barcode: e.target.value })}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsBarcodeScanOpen((v) => !v)}
+                  className="shrink-0 gap-1 text-xs"
+                >
+                  <ScanLine className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Scan</span>
+                </Button>
+              </div>
+              {isBarcodeScanOpen && (
+                <div className="pt-1">
+                  <ContinuousBarcodeScanner
+                    isOpen={isBarcodeScanOpen}
+                    onClose={() => setIsBarcodeScanOpen(false)}
+                    singleScan
+                    title="Scan Product Barcode"
+                    onScan={(code) => {
+                      setNewProduct((prev) => ({ ...prev, barcode: code }));
+                      return { type: "success", message: `Captured: ${code}` };
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

@@ -35,10 +35,12 @@ import {
 } from "lucide-react";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
 import { BlindCloseoutModal } from "@/components/business/BlindCloseoutModal";
+import { ContinuousBarcodeScanner, ScanFeedback } from "@/components/business/ContinuousBarcodeScanner";
 
 export default function PosPage() {
   const { currentTenant, currentBranch } = useTenant();
   const { user } = useAuth();
+  const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const {
     cart,
     selectedCustomer,
@@ -269,6 +271,30 @@ export default function PosPage() {
         </button>
       </div>
 
+      <ContinuousBarcodeScanner
+        isOpen={isCameraScannerOpen}
+        onClose={() => setIsCameraScannerOpen(false)}
+        title="POS Continuous Barcode Scanner"
+        onScan={(code): ScanFeedback => {
+          const matched = products.find(
+            (p) =>
+              (p.barcode && p.barcode.trim() === code) ||
+              (p.sku && p.sku.trim().toUpperCase() === code.toUpperCase())
+          );
+          if (!matched) {
+            return { type: "error", message: `No product found for barcode: ${code}` };
+          }
+          if (matched.currentStock <= 0) {
+            return { type: "error", message: `${matched.name} is out of stock` };
+          }
+          addToCart(matched);
+          return {
+            type: "success",
+            message: `Added ${matched.name} (${formatKES(matched.sellingPrice)})`,
+          };
+        }}
+      />
+
       <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-0 overflow-hidden">
         {/* LEFT PANEL: Products Catalog and Search */}
         <div
@@ -284,17 +310,36 @@ export default function PosPage() {
                 placeholder="Search by name, SKU, or scan barcode (e.g. 61640001001)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchQuery.trim()) {
+                    const q = searchQuery.trim();
+                    const exact = products.find(
+                      (p) =>
+                        (p.barcode && p.barcode.trim() === q) ||
+                        (p.sku && p.sku.trim().toUpperCase() === q.toUpperCase())
+                    );
+                    if (exact && exact.currentStock > 0) {
+                      e.preventDefault();
+                      addToCart(exact);
+                      setSearchQuery("");
+                    }
+                  }
+                }}
                 className="h-10 text-xs"
                 autoFocus
               />
               <Button
-                variant="outline"
+                type="button"
+                variant={isCameraScannerOpen ? "default" : "outline"}
                 size="sm"
-                className="h-10 px-3 shrink-0 gap-1.5 text-xs text-slate-700"
-                title="Barcode Scanner Ready"
+                onClick={() => setIsCameraScannerOpen((v) => !v)}
+                className={`h-10 px-3 shrink-0 gap-1.5 text-xs ${
+                  isCameraScannerOpen ? "bg-blue-600 hover:bg-blue-700 text-white" : "text-slate-700"
+                }`}
+                title="Scan barcodes continuously with phone camera"
               >
-                <ScanLine className="h-4 w-4 text-blue-600" />
-                <span className="hidden sm:inline">Scanner Active</span>
+                <ScanLine className={`h-4 w-4 ${isCameraScannerOpen ? "text-white" : "text-blue-600"}`} />
+                <span className="hidden sm:inline">{isCameraScannerOpen ? "Close Camera" : "Scan Camera"}</span>
               </Button>
               <Button
                 variant="outline"
