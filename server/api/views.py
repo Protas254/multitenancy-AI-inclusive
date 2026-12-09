@@ -19,7 +19,7 @@ from .models import (
     Sale, SaleItem, Expense, StaffMember, PayrollRecord, Target, Notification,
     DailyReconciliation, CreditAccount, CreditPayment, StockMovement,
     Invoice, InvoiceItem, Purchase, PurchaseItem, LoyaltyReward,
-    LoyaltyTransaction, SaaSPlan, ProductBatch
+    LoyaltyTransaction, SaaSPlan, ProductBatch, ScannerSession, ScannerScanEvent
 )
 from .serializers import (
     TenantSerializer, BranchSerializer, UserSerializer, MembershipSerializer, CategorySerializer,
@@ -2029,6 +2029,98 @@ class ProductBatchViewSet(TenantScopedViewSet):
             "totalAffectedUnits": total_units,
             "batches": serializer.data,
         })
+
+
+class ScannerSessionViewSet(TenantScopedViewSet):
+    queryset = ScannerSession.objects.all()
+
+    def get_permissions(self):
+        if self.action in ("scan", "session_status"):
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
+
+    def create(self, request, *args, **kwargs):
+        tenant_id = self.get_tenant_id()
+        if not tenant_id:
+            raise exceptions.ValidationError({"detail": "Active tenant ID is required."})
+        tenant = get_object_or_404(Tenant, id=tenant_id)
+        session = ScannerSession.objects.create(
+            tenant=tenant,
+            created_by=request.user if request.user.is_authenticated else None,
+        )
+        return Response(
+            {
+                "id": session.id,
+                "tenantId": tenant.id,
+                "tenantName": tenant.name,
+                "expiresAt": session.expires_at.isoformat(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["GET"], url_path="status", permission_classes=[permissions.AllowAny])
+    def session_status(self, request, pk=None):
+        session = get_object_or_404(ScannerSession, id=pk)
+        is_valid = session.is_active and session.expires_at > timezone.now()
+        return Response({
+            "id": session.id,
+            "isActive": is_valid,
+            "tenantName": session.tenant.name,
+            "currency": session.tenant.currency or "KES",
+        })
+
+    @action(detail=True, methods=["POST"], url_path="scan", permission_classes=[permissions.AllowAny])
+    def scan(self, request, pk=None):
+        session = get_object_or_404(ScannerSession, id=pk)
+        if not session.is_active or session.expires_at <= timezone.now():
+            return Response(
+                {"detail": "Scanner session has expired or been closed."},
+                status=status.HTTP_410_GONE,
+            )
+
+        code = str(request.data.get("code") or "").strip()
+        if not code:
+            return Response({"detail": "Barcode value is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        event = ScannerScanEvent.objects.create(session=session, code=code)
+        product = Product.objects.filter(
+            tenant=session.tenant, is_active=True
+        ).filter(
+            Q(barcode__iexact=code) | Q(sku__iexact=code)
+        ).first()
+
+        return Response(
+            {
+                "ok": True,
+                "id": event.id,
+                "code": code,
+                "matched": bool(product),
+                "productName": product.name if product else None,
+                "sellingPrice": float(product.selling_price) if product else None,
+                "currentStock": product.current_stock if product else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["GET"], url_path="events")
+    def events(self, request, pk=None):
+        session = self.get_object()
+        try:
+            since = int(request.query_params.get("since", 0) or 0)
+        except ValueError:
+            since = 0
+
+        qs = session.events.filter(id__gt=since).order_by("id")
+        data = [{"id": e.id, "code": e.code, "createdAt": e.created_at.isoformat()} for e in qs]
+        last_id = data[-1]["id"] if data else since
+        return Response({"events": data, "lastId": last_id, "isActive": session.is_active})
+
+    @action(detail=True, methods=["POST"], url_path="close")
+    def close_session(self, request, pk=None):
+        session = self.get_object()
+        session.is_active = False
+        session.save(update_fields=["is_active"])
+        return Response({"id": session.id, "isActive": False})
 
 
 

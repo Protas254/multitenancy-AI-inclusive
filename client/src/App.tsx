@@ -40,6 +40,7 @@ import OnboardingPage from "./pages/onboarding/OnboardingPage";
 // App Modules
 import DashboardPage from "./pages/app/DashboardPage";
 import PosPage from "./pages/app/PosPage";
+import RemoteScannerPage from "./pages/app/RemoteScannerPage";
 import InventoryPage from "./pages/app/InventoryPage";
 import ProductsPage from "./pages/app/ProductsPage";
 import ProductDetailPage from "./pages/app/ProductDetailPage";
@@ -293,6 +294,9 @@ export default function App() {
             }
           />
         </Route>
+
+        {/* Mobile Remote Scanner (authorized by pairing session token) */}
+        <Route path="/scan/:sessionId" element={<RemoteScannerPage />} />
 
         {/* 404 Catch-All */}
         <Route path="*" element={<NotFoundPage />} />

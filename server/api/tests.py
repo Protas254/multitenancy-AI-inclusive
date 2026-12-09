@@ -379,4 +379,36 @@ class ProductBatchExpiryTestCase(TestCase):
         self.assertEqual(res_after.data["expiringSoonCount"], 0)
         self.assertEqual(res_after.data["totalAffectedUnits"], 0)
 
+    def test_remote_scanner_session_flow(self):
+        from rest_framework.test import APIClient
+        # 1. Desktop POS creates pairing session
+        create_res = self.client.post("/api/v1/scanner-sessions/", {}, format="json")
+        self.assertEqual(create_res.status_code, 201)
+        session_id = create_res.data["id"]
+
+        # 2. Phone (unauthenticated, authorized by session token) scans a barcode
+        phone_client = APIClient()
+        self.milk.barcode = "616110999888"
+        self.milk.save()
+        scan_res = phone_client.post(
+            f"/api/v1/scanner-sessions/{session_id}/scan/",
+            {"code": "616110999888"},
+            format="json",
+        )
+        self.assertEqual(scan_res.status_code, 201)
+        self.assertTrue(scan_res.data["matched"])
+        self.assertEqual(scan_res.data["productName"], "Fresh Milk 500ml")
+
+        # 3. Desktop POS polls events since=0 and receives the scanned barcode
+        events_res = self.client.get(f"/api/v1/scanner-sessions/{session_id}/events/?since=0")
+        self.assertEqual(events_res.status_code, 200)
+        self.assertEqual(len(events_res.data["events"]), 1)
+        self.assertEqual(events_res.data["events"][0]["code"], "616110999888")
+        last_id = events_res.data["lastId"]
+
+        # 4. Subsequent poll with since=last_id returns empty
+        events_res_2 = self.client.get(f"/api/v1/scanner-sessions/{session_id}/events/?since={last_id}")
+        self.assertEqual(len(events_res_2.data["events"]), 0)
+
+
 

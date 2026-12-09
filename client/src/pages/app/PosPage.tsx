@@ -1,4 +1,8 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import QRCode from "qrcode";
+import { toast } from "sonner";
+import { apiClient } from "@/lib/api/client";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useCart } from "@/contexts/CartContext";
 import { useTenant } from "@/contexts/TenantContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -32,6 +36,9 @@ import {
   ShoppingCart,
   ArrowRight,
   ArrowLeft,
+  QrCode,
+  Wifi,
+  Copy,
 } from "lucide-react";
 import { ManagerPasscodeModal } from "@/components/business/ManagerPasscodeModal";
 import { BlindCloseoutModal } from "@/components/business/BlindCloseoutModal";
@@ -41,6 +48,13 @@ export default function PosPage() {
   const { currentTenant, currentBranch } = useTenant();
   const { user } = useAuth();
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
+
+  // Remote Phone-to-Computer Pairing State
+  const [pairedSessionId, setPairedSessionId] = useState<string | null>(null);
+  const [isPairModalOpen, setIsPairModalOpen] = useState(false);
+  const [isCreatingPair, setIsCreatingPair] = useState(false);
+  const [pairQrDataUrl, setPairQrDataUrl] = useState<string>("");
+  const lastEventIdRef = useRef<number>(0);
   const {
     cart,
     selectedCustomer,
@@ -92,6 +106,88 @@ export default function PosPage() {
   useEffect(() => {
     loadPosData();
   }, [currentTenant?.id]);
+
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
+
+  const handleOpenPairPhone = async () => {
+    if (pairedSessionId) {
+      setIsPairModalOpen(true);
+      return;
+    }
+    setIsCreatingPair(true);
+    try {
+      const res = await apiClient.post<{ id: string }>("/scanner-sessions/", {});
+      const url = `${window.location.origin}/scan/${res.id}`;
+      const qrUrl = await QRCode.toDataURL(url, { width: 220, margin: 1 });
+      lastEventIdRef.current = 0;
+      setPairQrDataUrl(qrUrl);
+      setPairedSessionId(res.id);
+      setIsPairModalOpen(true);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to start phone pairing session.");
+    } finally {
+      setIsCreatingPair(false);
+    }
+  };
+
+  const handleDisconnectPhone = async () => {
+    const sid = pairedSessionId;
+    setPairedSessionId(null);
+    setIsPairModalOpen(false);
+    setPairQrDataUrl("");
+    if (sid) {
+      apiClient.post(`/scanner-sessions/${sid}/close/`, {}).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!pairedSessionId) return;
+    let active = true;
+    const poll = async () => {
+      if (!active) return;
+      try {
+        const res = await apiClient.get<{
+          events: { id: number; code: string }[];
+          lastId: number;
+          isActive: boolean;
+        }>(`/scanner-sessions/${pairedSessionId}/events/?since=${lastEventIdRef.current}`);
+
+        if (!active) return;
+        if (!res.isActive) {
+          setPairedSessionId(null);
+          return;
+        }
+        if (res.lastId > lastEventIdRef.current) {
+          lastEventIdRef.current = res.lastId;
+        }
+        for (const ev of res.events || []) {
+          const code = (ev.code || "").trim();
+          const matched = productsRef.current.find(
+            (p) =>
+              (p.barcode && p.barcode.trim() === code) ||
+              (p.sku && p.sku.trim().toUpperCase() === code.toUpperCase())
+          );
+          if (matched && matched.currentStock > 0) {
+            addToCart(matched);
+            toast.success(`Phone scanned: ${matched.name}`);
+          } else if (matched) {
+            toast.error(`${matched.name} is out of stock`);
+          } else {
+            toast.error(`Unknown barcode from phone: ${code}`);
+          }
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+    };
+
+    const timer = setInterval(poll, 750);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [pairedSessionId]);
 
   const { currentRole } = useAuth();
   const isStaffRole = currentRole === "cashier" || currentRole === "salesperson";
@@ -336,10 +432,30 @@ export default function PosPage() {
                 className={`h-10 px-3 shrink-0 gap-1.5 text-xs ${
                   isCameraScannerOpen ? "bg-blue-600 hover:bg-blue-700 text-white" : "text-slate-700"
                 }`}
-                title="Scan barcodes continuously with phone camera"
+                title="Scan barcodes continuously with this device's camera"
               >
                 <ScanLine className={`h-4 w-4 ${isCameraScannerOpen ? "text-white" : "text-blue-600"}`} />
                 <span className="hidden sm:inline">{isCameraScannerOpen ? "Close Camera" : "Scan Camera"}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleOpenPairPhone}
+                isLoading={isCreatingPair}
+                className={`h-10 px-3 shrink-0 gap-1.5 text-xs ${
+                  pairedSessionId
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : "text-slate-700"
+                }`}
+                title="Pair a phone to scan barcodes into this computer POS"
+              >
+                {pairedSessionId ? (
+                  <Wifi className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <QrCode className="h-4 w-4 text-purple-600" />
+                )}
+                <span className="hidden sm:inline">{pairedSessionId ? "Phone Paired" : "Pair Phone"}</span>
               </Button>
               <Button
                 variant="outline"
@@ -897,6 +1013,69 @@ export default function PosPage() {
       onClose={() => setIsBlindCloseoutOpen(false)}
       expectedAmount={subtotal || 24500}
     />
+
+    {/* Pair Phone Wireless Scanner Modal */}
+    <Dialog open={isPairModalOpen} onOpenChange={setIsPairModalOpen}>
+      <DialogContent className="sm:max-w-[380px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <QrCode className="h-4 w-4 text-purple-600" />
+            <span>Pair Phone as Wireless Scanner</span>
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Scan this QR code with your phone's camera to stream barcodes directly into this computer's POS cart.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col items-center py-3 space-y-3">
+          {pairQrDataUrl && (
+            <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
+              <img src={pairQrDataUrl} alt="Pair Phone Scanner QR Code" className="w-48 h-48" />
+            </div>
+          )}
+
+          {pairedSessionId && (
+            <div className="w-full space-y-2">
+              <div className="flex items-center gap-1.5 justify-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg py-1.5 px-3">
+                <Wifi className="h-3.5 w-3.5" />
+                <span>Listening for scans from phone...</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full gap-1.5 text-xs"
+                onClick={() => {
+                  const url = `${window.location.origin}/scan/${pairedSessionId}`;
+                  navigator.clipboard?.writeText(url);
+                  toast.success("Scanner link copied!");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy Scanner Link</span>
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="flex items-center justify-between gap-2">
+          {pairedSessionId && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleDisconnectPhone}
+              className="text-xs text-rose-600 hover:text-rose-700"
+            >
+              Disconnect Phone
+            </Button>
+          )}
+          <Button type="button" size="sm" onClick={() => setIsPairModalOpen(false)} className="text-xs font-bold">
+            Keep Paired &amp; Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     </>
   );
 }

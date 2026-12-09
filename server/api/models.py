@@ -747,3 +747,37 @@ class ProductBatch(models.Model):
         return f"{self.product.name} [{self.batch_number}] exp {self.expiry_date} ({self.quantity_remaining} left)"
 
 
+def gen_scan_session_id():
+    return f"scan-{uuid.uuid4().hex[:16]}"
+
+
+class ScannerSession(models.Model):
+    """
+    Short-lived pairing session allowing a mobile phone to stream scanned
+    barcodes into a desktop POS cart.
+    """
+    id = models.CharField(max_length=64, primary_key=True, default=gen_scan_session_id)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="scanner_sessions")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    def save(self, *args, **kwargs):
+        if not self.expires_at:
+            from django.utils import timezone
+            import datetime
+            self.expires_at = timezone.now() + datetime.timedelta(hours=12)
+        super().save(*args, **kwargs)
+
+
+class ScannerScanEvent(models.Model):
+    session = models.ForeignKey(ScannerSession, on_delete=models.CASCADE, related_name="events")
+    code = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+
